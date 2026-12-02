@@ -1,6 +1,6 @@
 // Package airbox is the Go SDK for the Airbox API: WhatsApp and Instagram messages through one REST API.
 //
-//	client := airbox.NewClient(os.Getenv("WHATSAPP_API_KEY"))
+//	client := airbox.NewClient(os.Getenv("AIRBOX_API_KEY"))
 //
 //	data, err := client.Messages.Send(context.Background(), &airbox.SendMessageParams{
 //		To:      "+77011234567",

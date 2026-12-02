@@ -26,7 +26,7 @@ import (
 )
 
 func main() {
-	client := airbox.NewClient(os.Getenv("WHATSAPP_API_KEY"))
+	client := airbox.NewClient(os.Getenv("AIRBOX_API_KEY"))
 
 	data, err := client.Messages.Send(context.Background(), &airbox.SendMessageParams{
 		To:      "+77011234567",
