@@ -417,7 +417,7 @@ type TestService struct {
 	client *Client
 }
 
-// Inbound writes a message as a customer. Only a test key may call it, otherwise the API answers "test_only".
+// Inbound writes a message as a customer. Only a test key may call it, otherwise the API answers "test_key_required".
 func (s *TestService) Inbound(ctx context.Context, params InboundParams) (*InboundMessage, error) {
 	body := struct {
 		From    string `json:"from"`

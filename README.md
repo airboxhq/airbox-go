@@ -2,7 +2,7 @@
 
 WhatsApp and Instagram messages through one REST API, from Go.
 
-> Early release (0.1.0): sending and reading messages. Media, templates, consent and channels come next.
+> Version 0.2.0: the whole API. Messages, templates, media, consent, channels and test calls.
 
 ## Install
 
@@ -12,7 +12,7 @@ go get github.com/airboxhq/airbox-go
 
 Go 1.21 or newer. No dependencies.
 
-## Send a message
+## Make the client
 
 ```go
 package main
@@ -27,12 +27,11 @@ import (
 
 func main() {
 	client := airbox.NewClient(os.Getenv("AIRBOX_API_KEY"))
+	ctx := context.Background()
 
-	data, err := client.Messages.Send(context.Background(), &airbox.SendMessageParams{
-		To:      "+77011234567",
-		Channel: "whatsapp",
-		Type:    "text",
-		Text:    &airbox.Text{Body: "Your order is ready"},
+	data, err := client.Messages.SendText(ctx, airbox.SendTextParams{
+		To:   "+77011234567",
+		Body: "Your order is ready",
 	}, airbox.WithIdempotencyKey("order-1042"))
 	if err != nil {
 		panic(err)
@@ -42,17 +41,79 @@ func main() {
 }
 ```
 
-A test key sends to the simulator, so you can try every call before connecting a number.
+A test key sends to the simulator, so you can try every call before connecting a number. `AIRBOX_BASE_URL` or `airbox.WithBaseURL` points the client at another address.
 
-## Read a message back
+The examples below use `client` and `ctx` from this one.
+
+## Messages
+
+An empty `Channel` means `"auto"`: the channel the customer last wrote on. Every send takes an idempotency key as its last argument.
 
 ```go
-message, err := client.Messages.Get(context.Background(), data["id"].(string))
+client.Messages.SendText(ctx, airbox.SendTextParams{To: "+77011234567", Body: "Hello"})
+client.Messages.SendImage(ctx, airbox.SendImageParams{To: "+77011234567", URL: "https://example.com/a.jpg", Caption: "Your order"})
+client.Messages.SendVideo(ctx, airbox.SendVideoParams{To: "+77011234567", MediaID: "med_123"})
+client.Messages.SendAudio(ctx, airbox.SendAudioParams{To: "+77011234567", URL: "https://example.com/a.mp3"})
+client.Messages.SendVoice(ctx, airbox.SendVoiceParams{To: "+77011234567", MediaID: "med_456"})
+```
+
+`Send` takes the full body when you want it, and `Get` reads a message back with its status:
+
+```go
+message, err := client.Messages.Get(ctx, data["id"].(string))
+```
+
+## Templates
+
+```go
+templates, err := client.Templates.List(ctx)
+
+data, err := client.Templates.Send(ctx, "order_ready", airbox.SendTemplateParams{
+	To:         "+77011234567",
+	Language:   "ru",
+	Parameters: []string{"Asel", "1042"},
+})
+```
+
+`Parameters` is a `[]string` for numbered placeholders or a `map[string]string` for named ones. Templates go out on WhatsApp.
+
+## Media
+
+```go
+file, _ := os.Open("photo.jpg")
+defer file.Close()
+
+media, err := client.Media.Upload(ctx, file, airbox.UploadParams{Filename: "photo.jpg", ContentType: "image/jpeg"})
+
+bytes, err := client.Media.Download(ctx, media.ID)
+```
+
+Send the file by its id with `MediaID: media.ID`.
+
+## Contacts
+
+```go
+consent, err := client.Contacts.GrantConsent(ctx, "+77011234567")
+consent, err = client.Contacts.WithdrawConsent(ctx, "+77011234567")
+```
+
+## Channels
+
+```go
+channels, err := client.Channels.List(ctx)
+```
+
+## Test
+
+Only a test key may write as a customer. A live key gets the error `test_key_required`.
+
+```go
+message, err := client.Test.Inbound(ctx, airbox.InboundParams{From: "+77011234567", Text: "Hello!", Name: "Asel"})
 ```
 
 ## Errors
 
-A refused request returns an `*airbox.Error` with the API's own `Code` and the `RequestID` to quote to support:
+A refused request returns an `*airbox.Error` with the API's own `Code`, the HTTP `Status` and the `RequestID` to quote to support:
 
 ```go
 var refusal *airbox.Error
