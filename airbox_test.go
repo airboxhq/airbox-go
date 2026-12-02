@@ -1,0 +1,377 @@
+package airbox
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
+
+type seen struct {
+	method, path, rawPath, contentType, accept, auth, agent, idem string
+	body                                                          []byte
+	form                                                          *http.Request
+}
+
+func server(t *testing.T, status int, contentType, answer string) (*Client, *seen) {
+	t.Helper()
+	got := &seen{}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		got.method, got.path, got.rawPath = r.Method, r.URL.Path, r.URL.EscapedPath()
+		got.contentType, got.accept = r.Header.Get("Content-Type"), r.Header.Get("Accept")
+		got.auth, got.agent, got.idem = r.Header.Get("Authorization"), r.Header.Get("User-Agent"), r.Header.Get("Idempotency-Key")
+		if strings.HasPrefix(got.contentType, "multipart/") {
+			if err := r.ParseMultipartForm(1 << 20); err != nil {
+				t.Errorf("multipart: %v", err)
+			}
+			got.form = r
+		} else {
+			got.body, _ = io.ReadAll(r.Body)
+		}
+		w.Header().Set("Content-Type", contentType)
+		w.WriteHeader(status)
+		_, _ = w.Write([]byte(answer))
+	}))
+	t.Cleanup(srv.Close)
+
+	return NewClient("key_test", WithBaseURL(srv.URL+"/")), got
+}
+
+func jsonBody(t *testing.T, got *seen) map[string]any {
+	t.Helper()
+	var body map[string]any
+	if err := json.Unmarshal(got.body, &body); err != nil {
+		t.Fatalf("body %q: %v", got.body, err)
+	}
+
+	return body
+}
+
+func checkCommon(t *testing.T, got *seen, method, path string) {
+	t.Helper()
+	if got.method != method || got.path != path {
+		t.Errorf("request %s %s, want %s %s", got.method, got.path, method, path)
+	}
+	if got.auth != "Bearer key_test" {
+		t.Errorf("auth %q", got.auth)
+	}
+	if got.agent != "airbox-go/0.2.0" {
+		t.Errorf("agent %q", got.agent)
+	}
+}
+
+func TestVersion(t *testing.T) {
+	if Version != "0.2.0" {
+		t.Fatal(Version)
+	}
+}
+
+func TestMessagesSendKeepsWorking(t *testing.T) {
+	c, got := server(t, 201, "application/json", `{"id":"msg_1"}`)
+	data, err := c.Messages.Send(context.Background(), &SendMessageParams{To: "+77011234567", Channel: "whatsapp", Type: "text", Text: &Text{Body: "Hi"}}, WithIdempotencyKey("k1"))
+	if err != nil || data["id"] != "msg_1" {
+		t.Fatal(data, err)
+	}
+	checkCommon(t, got, "POST", "/messages")
+	if got.idem != "k1" || got.contentType != "application/json" || got.accept != "application/json" {
+		t.Errorf("headers %+v", got)
+	}
+}
+
+func TestMessagesGet(t *testing.T) {
+	c, got := server(t, 200, "application/json", `{"id":"msg_1","status":"read"}`)
+	data, err := c.Messages.Get(context.Background(), "msg_1")
+	if err != nil || data["status"] != "read" {
+		t.Fatal(data, err)
+	}
+	checkCommon(t, got, "GET", "/messages/msg_1")
+	if got.contentType != "" {
+		t.Errorf("content type %q", got.contentType)
+	}
+}
+
+func TestSendText(t *testing.T) {
+	c, got := server(t, 201, "application/json", `{"id":"msg_2"}`)
+	data, err := c.Messages.SendText(context.Background(), SendTextParams{To: "+77011234567", Body: "Hello"}, WithIdempotencyKey("k2"))
+	if err != nil || data["id"] != "msg_2" {
+		t.Fatal(data, err)
+	}
+	checkCommon(t, got, "POST", "/messages")
+	if got.idem != "k2" || got.contentType != "application/json" {
+		t.Errorf("headers %+v", got)
+	}
+	want := `{"to":"+77011234567","channel":"auto","type":"text","text":{"body":"Hello"}}`
+	if string(got.body) != want {
+		t.Errorf("body %s", got.body)
+	}
+}
+
+func TestSendMedia(t *testing.T) {
+	cases := []struct {
+		name string
+		send func(*Client) error
+		want string
+	}{
+		{"image url caption", func(c *Client) error {
+			_, err := c.Messages.SendImage(context.Background(), SendImageParams{To: "+7", URL: "https://x/a.jpg", Caption: "Look", Channel: "whatsapp"})
+			return err
+		}, `{"to":"+7","channel":"whatsapp","type":"image","image":{"url":"https://x/a.jpg","caption":"Look"}}`},
+		{"image media id", func(c *Client) error {
+			_, err := c.Messages.SendImage(context.Background(), SendImageParams{To: "+7", MediaID: "med_1"})
+			return err
+		}, `{"to":"+7","channel":"auto","type":"image","image":{"media_id":"med_1"}}`},
+		{"video", func(c *Client) error {
+			_, err := c.Messages.SendVideo(context.Background(), SendVideoParams{To: "+7", MediaID: "med_2", Caption: "Clip"})
+			return err
+		}, `{"to":"+7","channel":"auto","type":"video","video":{"media_id":"med_2","caption":"Clip"}}`},
+		{"audio", func(c *Client) error {
+			_, err := c.Messages.SendAudio(context.Background(), SendAudioParams{To: "+7", URL: "https://x/a.mp3"})
+			return err
+		}, `{"to":"+7","channel":"auto","type":"audio","audio":{"url":"https://x/a.mp3"}}`},
+		{"voice", func(c *Client) error {
+			_, err := c.Messages.SendVoice(context.Background(), SendVoiceParams{To: "+7", MediaID: "med_3"})
+			return err
+		}, `{"to":"+7","channel":"auto","type":"voice","voice":{"media_id":"med_3"}}`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			c, got := server(t, 201, "application/json", `{"id":"msg_3"}`)
+			if err := tc.send(c); err != nil {
+				t.Fatal(err)
+			}
+			checkCommon(t, got, "POST", "/messages")
+			if string(got.body) != tc.want {
+				t.Errorf("body %s\nwant %s", got.body, tc.want)
+			}
+		})
+	}
+}
+
+func TestSendMediaIdempotencyKey(t *testing.T) {
+	c, got := server(t, 201, "application/json", `{}`)
+	if _, err := c.Messages.SendVoice(context.Background(), SendVoiceParams{To: "+7", URL: "u"}, WithIdempotencyKey("k9")); err != nil {
+		t.Fatal(err)
+	}
+	if got.idem != "k9" {
+		t.Errorf("idem %q", got.idem)
+	}
+}
+
+func TestTemplatesList(t *testing.T) {
+	c, got := server(t, 200, "application/json", `{"data":[{"name":"order_ready","language":"ru","category":"UTILITY","parameters":["name"],"body":"Hi {{1}}","extra":1}]}`)
+	templates, err := c.Templates.List(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkCommon(t, got, "GET", "/templates")
+	if len(templates) != 1 || templates[0].Name != "order_ready" || templates[0].Category != "UTILITY" || templates[0].Body != "Hi {{1}}" || templates[0].Parameters[0] != "name" {
+		t.Errorf("%+v", templates)
+	}
+}
+
+func TestTemplatesSendPositional(t *testing.T) {
+	c, got := server(t, 201, "application/json", `{"id":"msg_4"}`)
+	_, err := c.Templates.Send(context.Background(), "order_ready", SendTemplateParams{To: "+7", Language: "ru", Parameters: []string{"Asel", "1042"}}, WithIdempotencyKey("k4"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkCommon(t, got, "POST", "/messages")
+	if got.idem != "k4" {
+		t.Errorf("idem %q", got.idem)
+	}
+	want := `{"to":"+7","channel":"whatsapp","type":"template","template":{"name":"order_ready","language":"ru","parameters":["Asel","1042"]}}`
+	if string(got.body) != want {
+		t.Errorf("body %s", got.body)
+	}
+}
+
+func TestTemplatesSendNamedAndNone(t *testing.T) {
+	c, got := server(t, 201, "application/json", `{}`)
+	if _, err := c.Templates.Send(context.Background(), "t", SendTemplateParams{To: "+7", Language: "en", Parameters: map[string]string{"name": "Asel"}, Channel: "whatsapp"}); err != nil {
+		t.Fatal(err)
+	}
+	if want := `{"to":"+7","channel":"whatsapp","type":"template","template":{"name":"t","language":"en","parameters":{"name":"Asel"}}}`; string(got.body) != want {
+		t.Errorf("body %s", got.body)
+	}
+	if _, err := c.Templates.Send(context.Background(), "t", SendTemplateParams{To: "+7", Language: "en"}); err != nil {
+		t.Fatal(err)
+	}
+	if want := `{"to":"+7","channel":"whatsapp","type":"template","template":{"name":"t","language":"en"}}`; string(got.body) != want {
+		t.Errorf("body %s", got.body)
+	}
+}
+
+func TestMediaUpload(t *testing.T) {
+	c, got := server(t, 201, "application/json", `{"id":"med_1","channel":"whatsapp","mime_type":"image/png","size":4,"expires_at":"2026-12-09T10:00:00Z"}`)
+	media, err := c.Media.Upload(context.Background(), strings.NewReader("\x89PNG"), UploadParams{Filename: "a.png", ContentType: "image/png"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkCommon(t, got, "POST", "/media")
+	if !strings.HasPrefix(got.contentType, "multipart/form-data; boundary=") {
+		t.Errorf("content type %q", got.contentType)
+	}
+	if got.form.FormValue("channel") != "whatsapp" {
+		t.Errorf("channel %q", got.form.FormValue("channel"))
+	}
+	files := got.form.MultipartForm.File["file"]
+	if len(files) != 1 || files[0].Filename != "a.png" || files[0].Header.Get("Content-Type") != "image/png" {
+		t.Fatalf("file %+v", files)
+	}
+	f, _ := files[0].Open()
+	defer f.Close()
+	if b, _ := io.ReadAll(f); string(b) != "\x89PNG" {
+		t.Errorf("bytes %q", b)
+	}
+	if media.ID != "med_1" || media.MimeType != "image/png" || media.Size != 4 || media.ExpiresAt == "" {
+		t.Errorf("%+v", media)
+	}
+}
+
+func TestMediaUploadDefaults(t *testing.T) {
+	c, got := server(t, 201, "application/json", `{"id":"med_2"}`)
+	if _, err := c.Media.Upload(context.Background(), strings.NewReader("x"), UploadParams{Channel: "instagram"}); err != nil {
+		t.Fatal(err)
+	}
+	file := got.form.MultipartForm.File["file"][0]
+	if file.Filename != "file" || file.Header.Get("Content-Type") != "application/octet-stream" || got.form.FormValue("channel") != "instagram" {
+		t.Errorf("%+v %q", file.Header, got.form.FormValue("channel"))
+	}
+}
+
+func TestMediaDownload(t *testing.T) {
+	want := []byte{0, 1, 2, 0xff, 0xfe}
+	c, got := server(t, 200, "image/png", string(want))
+	data, err := c.Media.Download(context.Background(), "med_1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkCommon(t, got, "GET", "/media/med_1")
+	if got.accept != "*/*" {
+		t.Errorf("accept %q", got.accept)
+	}
+	if string(data) != string(want) {
+		t.Errorf("bytes %v", data)
+	}
+}
+
+func TestMediaDownloadError(t *testing.T) {
+	c, _ := server(t, 404, "application/json", `{"error":{"code":"media_not_found","message":"No such file.","request_id":"req_9"}}`)
+	data, err := c.Media.Download(context.Background(), "med_x")
+	var refusal *Error
+	if data != nil || !errors.As(err, &refusal) || refusal.Code != "media_not_found" || refusal.Status != 404 || refusal.RequestID != "req_9" {
+		t.Fatal(data, err)
+	}
+}
+
+func TestContactsConsent(t *testing.T) {
+	answer := `{"phone":"+77011234567","contact_id":"con_1","channel":"whatsapp","granted":true,"recorded_at":"2026-12-02T10:00:00Z"}`
+	c, got := server(t, 201, "application/json", answer)
+	consent, err := c.Contacts.GrantConsent(context.Background(), "+77011234567")
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkCommon(t, got, "POST", "/contacts/+77011234567/consent")
+	if got.rawPath != "/contacts/%2B77011234567/consent" || len(got.body) != 0 || got.contentType != "" {
+		t.Errorf("raw %q body %q ct %q", got.rawPath, got.body, got.contentType)
+	}
+	if !consent.Granted || consent.ContactID != "con_1" || consent.Phone != "+77011234567" {
+		t.Errorf("%+v", consent)
+	}
+
+	c, got = server(t, 200, "application/json", strings.Replace(answer, "true", "false", 1))
+	consent, err = c.Contacts.WithdrawConsent(context.Background(), "+77011234567")
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkCommon(t, got, "DELETE", "/contacts/+77011234567/consent")
+	if got.rawPath != "/contacts/%2B77011234567/consent" || consent.Granted {
+		t.Errorf("raw %q %+v", got.rawPath, consent)
+	}
+}
+
+func TestChannelsList(t *testing.T) {
+	c, got := server(t, 200, "application/json", `{"data":[{"channel":"whatsapp","status":"connected","sends_to":"customers","account":{"address":"+77010000000","name":null,"url":null},"quality":"green","limits":{"new_customers_per_day":250,"messages_per_second":80},"rules":{"free_text_window_hours":24,"templates":true,"receipts":["sent","read"]},"alerts":[],"whatsapp":{"shared_with_phone_app":true},"new_key":1},{"channel":"instagram","status":"off","sends_to":"x","account":null,"quality":null}]}`)
+	channels, err := c.Channels.List(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkCommon(t, got, "GET", "/channels")
+	if len(channels) != 2 {
+		t.Fatal(channels)
+	}
+	w := channels[0]
+	if w.Channel != "whatsapp" || w.Account.Address != "+77010000000" || w.Account.Name != nil || *w.Quality != "green" ||
+		w.Limits.MessagesPerSecond != 80 || w.Limits.NewCustomersPerDay != 250 || w.Rules.FreeTextWindowHours != 24 ||
+		!w.Rules.Templates || w.Rules.Receipts[1] != "read" || !w.WhatsApp.SharedWithPhoneApp {
+		t.Errorf("%+v", w)
+	}
+	if channels[1].Account != nil || channels[1].Quality != nil || channels[1].WhatsApp != nil {
+		t.Errorf("%+v", channels[1])
+	}
+}
+
+func TestTestInbound(t *testing.T) {
+	c, got := server(t, 201, "application/json", `{"id":"in_1","contact_id":"con_1","from":"+77011234567","name":"Asel","channel":"whatsapp","type":"text","text":{"body":"Hello"},"received_at":"2026-12-02T10:00:00Z","free_text_until":"2026-12-03T10:00:00Z"}`)
+	message, err := c.Test.Inbound(context.Background(), InboundParams{From: "+77011234567", Text: "Hello", Name: "Asel"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkCommon(t, got, "POST", "/test/inbound")
+	if want := `{"from":"+77011234567","text":{"body":"Hello"},"name":"Asel"}`; string(got.body) != want {
+		t.Errorf("body %s", got.body)
+	}
+	if got.contentType != "application/json" || got.idem != "" {
+		t.Errorf("headers %+v", got)
+	}
+	if message.ID != "in_1" || message.Text.Body != "Hello" || *message.FreeTextUntil == "" {
+		t.Errorf("%+v", message)
+	}
+}
+
+func TestTestInboundFile(t *testing.T) {
+	c, got := server(t, 201, "application/json", `{"id":"in_2"}`)
+	if _, err := c.Test.Inbound(context.Background(), InboundParams{From: "+7", Name: "A", Type: "image", Caption: "Receipt"}); err != nil {
+		t.Fatal(err)
+	}
+	if want := `{"from":"+7","name":"A","type":"image","caption":"Receipt"}`; string(got.body) != want {
+		t.Errorf("body %s", got.body)
+	}
+}
+
+func TestErrorAnswer(t *testing.T) {
+	c, _ := server(t, 422, "application/json", `{"error":{"code":"outside_window","message":"Use a template.","request_id":"req_1","message_id":"msg_7"}}`)
+	_, err := c.Templates.List(context.Background())
+	var refusal *Error
+	if !errors.As(err, &refusal) {
+		t.Fatal(err)
+	}
+	if refusal.Code != "outside_window" || refusal.Status != 422 || refusal.RequestID != "req_1" || refusal.MessageID != "msg_7" || refusal.Message != "Use a template." {
+		t.Errorf("%+v", refusal)
+	}
+	if !strings.Contains(refusal.Error(), "req_1") {
+		t.Error(refusal.Error())
+	}
+}
+
+func TestErrorWithoutJSON(t *testing.T) {
+	c, _ := server(t, 502, "text/html", `<html>`)
+	_, err := c.Channels.List(context.Background())
+	var refusal *Error
+	if !errors.As(err, &refusal) || refusal.Code != "http_502" || refusal.Status != 502 {
+		t.Fatal(err)
+	}
+}
+
+func TestNetworkError(t *testing.T) {
+	c := NewClient("k", WithBaseURL("http://127.0.0.1:1"))
+	_, err := c.Channels.List(context.Background())
+	var refusal *Error
+	if !errors.As(err, &refusal) || refusal.Code != "network_error" || refusal.Status != 0 {
+		t.Fatal(err)
+	}
+}

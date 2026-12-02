@@ -16,7 +16,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"mime/multipart"
 	"net/http"
+	"net/textproto"
 	"net/url"
 	"os"
 	"strings"
@@ -27,7 +29,7 @@ import (
 const DefaultBaseURL = "https://crm.fintelligence.kz/api/v1"
 
 // Version is the SDK's version, sent in the user agent.
-const Version = "0.1.0"
+const Version = "0.2.0"
 
 // Client is the Airbox API client. Make it with NewClient, then call its resources: client.Messages.Send(...).
 type Client struct {
@@ -37,6 +39,16 @@ type Client struct {
 
 	// Messages sends a message, or reads one back with its status.
 	Messages *MessagesService
+	// Templates lists your approved templates and sends one.
+	Templates *TemplatesService
+	// Media uploads a file to send by its id, and downloads one.
+	Media *MediaService
+	// Contacts records a customer's consent to be written to.
+	Contacts *ContactsService
+	// Channels lists your channels with their status, limits and rules.
+	Channels *ChannelsService
+	// Test writes to your workspace as a customer. Only a test key may call it.
+	Test *TestService
 }
 
 // ClientOption changes a new client.
@@ -64,6 +76,11 @@ func NewClient(apiKey string, options ...ClientOption) *Client {
 		option(c)
 	}
 	c.Messages = &MessagesService{client: c}
+	c.Templates = &TemplatesService{client: c}
+	c.Media = &MediaService{client: c}
+	c.Contacts = &ContactsService{client: c}
+	c.Channels = &ChannelsService{client: c}
+	c.Test = &TestService{client: c}
 
 	return c
 }
@@ -97,25 +114,18 @@ func WithIdempotencyKey(key string) RequestOption {
 	return func(r *http.Request) { r.Header.Set("Idempotency-Key", key) }
 }
 
-func (c *Client) do(ctx context.Context, method, path string, body any, options ...RequestOption) (map[string]any, error) {
-	var payload io.Reader
-	if body != nil {
-		encoded, err := json.Marshal(body)
-		if err != nil {
-			return nil, err
-		}
-		payload = bytes.NewReader(encoded)
-	}
-
+// call sends one request and returns the body of a success. A refusal becomes an *Error.
+// contentType is empty when there is no body, accept is "application/json" unless a file is expected.
+func (c *Client) call(ctx context.Context, method, path, contentType, accept string, payload io.Reader, options ...RequestOption) ([]byte, error) {
 	request, err := http.NewRequestWithContext(ctx, method, c.baseURL+path, payload)
 	if err != nil {
 		return nil, err
 	}
 	request.Header.Set("Authorization", "Bearer "+c.apiKey)
-	request.Header.Set("Accept", "application/json")
+	request.Header.Set("Accept", accept)
 	request.Header.Set("User-Agent", "airbox-go/"+Version)
-	if body != nil {
-		request.Header.Set("Content-Type", "application/json")
+	if contentType != "" {
+		request.Header.Set("Content-Type", contentType)
 	}
 	for _, option := range options {
 		option(request)
@@ -132,13 +142,13 @@ func (c *Client) do(ctx context.Context, method, path string, body any, options 
 		return nil, err
 	}
 
+	if response.StatusCode < 400 {
+		return raw, nil
+	}
+
 	var data map[string]any
 	if len(raw) > 0 {
 		_ = json.Unmarshal(raw, &data)
-	}
-
-	if response.StatusCode < 400 {
-		return data, nil
 	}
 
 	refusal := &Error{Status: response.StatusCode, Code: fmt.Sprintf("http_%d", response.StatusCode), Message: "The request failed."}
@@ -156,6 +166,39 @@ func (c *Client) do(ctx context.Context, method, path string, body any, options 
 	return nil, refusal
 }
 
+func (c *Client) do(ctx context.Context, method, path string, body any, options ...RequestOption) (map[string]any, error) {
+	var data map[string]any
+	if err := c.doInto(ctx, method, path, body, &data, options...); err != nil {
+		return nil, err
+	}
+
+	return data, nil
+}
+
+// doInto sends a JSON body, if any, and decodes the JSON answer into out. Unknown keys are ignored.
+func (c *Client) doInto(ctx context.Context, method, path string, body any, out any, options ...RequestOption) error {
+	var payload io.Reader
+	contentType := ""
+	if body != nil {
+		encoded, err := json.Marshal(body)
+		if err != nil {
+			return err
+		}
+		payload = bytes.NewReader(encoded)
+		contentType = "application/json"
+	}
+
+	raw, err := c.call(ctx, method, path, contentType, "application/json", payload, options...)
+	if err != nil {
+		return err
+	}
+	if len(raw) > 0 {
+		_ = json.Unmarshal(raw, out)
+	}
+
+	return nil
+}
+
 // MessagesService sends a message to a customer on WhatsApp or Instagram, and reads one back with its status.
 type MessagesService struct {
 	client *Client
@@ -169,4 +212,228 @@ func (s *MessagesService) Send(ctx context.Context, params *SendMessageParams, o
 // Get reads a message by its id, with its current status.
 func (s *MessagesService) Get(ctx context.Context, id string) (map[string]any, error) {
 	return s.client.do(ctx, http.MethodGet, "/messages/"+url.PathEscape(id), nil)
+}
+
+func orDefault(value, fallback string) string {
+	if value == "" {
+		return fallback
+	}
+
+	return value
+}
+
+func (s *MessagesService) sendTyped(ctx context.Context, params *SendMessageParams, options []RequestOption) (map[string]any, error) {
+	return s.Send(ctx, params, options...)
+}
+
+// SendText sends a text message. An empty Channel means "auto": the channel the customer last wrote on.
+func (s *MessagesService) SendText(ctx context.Context, params SendTextParams, options ...RequestOption) (map[string]any, error) {
+	return s.sendTyped(ctx, &SendMessageParams{
+		To:      params.To,
+		Channel: orDefault(params.Channel, "auto"),
+		Type:    "text",
+		Text:    &Text{Body: params.Body},
+	}, options)
+}
+
+// SendImage sends an image by URL or MediaID, with an optional Caption.
+func (s *MessagesService) SendImage(ctx context.Context, params SendImageParams, options ...RequestOption) (map[string]any, error) {
+	return s.sendTyped(ctx, &SendMessageParams{
+		To:      params.To,
+		Channel: orDefault(params.Channel, "auto"),
+		Type:    "image",
+		Image:   &Image{URL: params.URL, MediaID: params.MediaID, Caption: params.Caption},
+	}, options)
+}
+
+// SendVideo sends a video by URL or MediaID, with an optional Caption.
+func (s *MessagesService) SendVideo(ctx context.Context, params SendVideoParams, options ...RequestOption) (map[string]any, error) {
+	return s.sendTyped(ctx, &SendMessageParams{
+		To:      params.To,
+		Channel: orDefault(params.Channel, "auto"),
+		Type:    "video",
+		Video:   &Image{URL: params.URL, MediaID: params.MediaID, Caption: params.Caption},
+	}, options)
+}
+
+// SendAudio sends an audio file by URL or MediaID.
+func (s *MessagesService) SendAudio(ctx context.Context, params SendAudioParams, options ...RequestOption) (map[string]any, error) {
+	return s.sendTyped(ctx, &SendMessageParams{
+		To:      params.To,
+		Channel: orDefault(params.Channel, "auto"),
+		Type:    "audio",
+		Audio:   &Voice{URL: params.URL, MediaID: params.MediaID},
+	}, options)
+}
+
+// SendVoice sends a voice message by URL or MediaID.
+func (s *MessagesService) SendVoice(ctx context.Context, params SendVoiceParams, options ...RequestOption) (map[string]any, error) {
+	return s.sendTyped(ctx, &SendMessageParams{
+		To:      params.To,
+		Channel: orDefault(params.Channel, "auto"),
+		Type:    "voice",
+		Voice:   &Voice{URL: params.URL, MediaID: params.MediaID},
+	}, options)
+}
+
+// TemplatesService lists your approved WhatsApp templates and sends one.
+type TemplatesService struct {
+	client *Client
+}
+
+// List returns the approved templates.
+func (s *TemplatesService) List(ctx context.Context) ([]Template, error) {
+	var answer struct {
+		Data []Template `json:"data"`
+	}
+	if err := s.client.doInto(ctx, http.MethodGet, "/templates", nil, &answer); err != nil {
+		return nil, err
+	}
+	if answer.Data == nil {
+		answer.Data = []Template{}
+	}
+
+	return answer.Data, nil
+}
+
+// Send sends the template called name. An empty Channel means "whatsapp".
+// Parameters is a []string for positional placeholders or a map[string]string for named ones.
+func (s *TemplatesService) Send(ctx context.Context, name string, params SendTemplateParams, options ...RequestOption) (map[string]any, error) {
+	body := struct {
+		To       string `json:"to"`
+		Channel  string `json:"channel"`
+		Type     string `json:"type"`
+		Template struct {
+			Name       string `json:"name"`
+			Language   string `json:"language"`
+			Parameters any    `json:"parameters,omitempty"`
+		} `json:"template"`
+	}{To: params.To, Channel: orDefault(params.Channel, "whatsapp"), Type: "template"}
+	body.Template.Name = name
+	body.Template.Language = params.Language
+	body.Template.Parameters = params.Parameters
+
+	return s.client.do(ctx, http.MethodPost, "/messages", body, options...)
+}
+
+// MediaService uploads files to send by their id, and downloads them.
+type MediaService struct {
+	client *Client
+}
+
+// Upload sends the file in r. An empty Channel means "whatsapp", an empty Filename "file",
+// an empty ContentType "application/octet-stream".
+func (s *MediaService) Upload(ctx context.Context, r io.Reader, params UploadParams) (*Media, error) {
+	var buffer bytes.Buffer
+	writer := multipart.NewWriter(&buffer)
+
+	header := make(textproto.MIMEHeader)
+	header.Set("Content-Disposition", fmt.Sprintf(`form-data; name="file"; filename="%s"`, escapeQuotes(orDefault(params.Filename, "file"))))
+	header.Set("Content-Type", orDefault(params.ContentType, "application/octet-stream"))
+	part, err := writer.CreatePart(header)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := io.Copy(part, r); err != nil {
+		return nil, err
+	}
+	if err := writer.WriteField("channel", orDefault(params.Channel, "whatsapp")); err != nil {
+		return nil, err
+	}
+	if err := writer.Close(); err != nil {
+		return nil, err
+	}
+
+	raw, err := s.client.call(ctx, http.MethodPost, "/media", writer.FormDataContentType(), "application/json", &buffer)
+	if err != nil {
+		return nil, err
+	}
+
+	media := &Media{}
+	if len(raw) > 0 {
+		_ = json.Unmarshal(raw, media)
+	}
+
+	return media, nil
+}
+
+// Download returns the bytes of the file with this id.
+func (s *MediaService) Download(ctx context.Context, id string) ([]byte, error) {
+	return s.client.call(ctx, http.MethodGet, "/media/"+url.PathEscape(id), "", "*/*", nil)
+}
+
+var quoteEscaper = strings.NewReplacer("\\", "\\\\", `"`, "\\\"")
+
+func escapeQuotes(value string) string {
+	return quoteEscaper.Replace(value)
+}
+
+// ContactsService records whether a customer agreed to be written to.
+type ContactsService struct {
+	client *Client
+}
+
+// GrantConsent records the customer's consent. phone is in E.164, such as "+77011234567".
+func (s *ContactsService) GrantConsent(ctx context.Context, phone string) (*Consent, error) {
+	return s.consent(ctx, http.MethodPost, phone)
+}
+
+// WithdrawConsent records that the customer withdrew consent.
+func (s *ContactsService) WithdrawConsent(ctx context.Context, phone string) (*Consent, error) {
+	return s.consent(ctx, http.MethodDelete, phone)
+}
+
+func (s *ContactsService) consent(ctx context.Context, method, phone string) (*Consent, error) {
+	consent := &Consent{}
+	if err := s.client.doInto(ctx, method, "/contacts/"+strings.ReplaceAll(url.PathEscape(phone), "+", "%2B")+"/consent", nil, consent); err != nil {
+		return nil, err
+	}
+
+	return consent, nil
+}
+
+// ChannelsService lists your channels.
+type ChannelsService struct {
+	client *Client
+}
+
+// List returns your channels with their status, limits and rules.
+func (s *ChannelsService) List(ctx context.Context) ([]Channel, error) {
+	var answer struct {
+		Data []Channel `json:"data"`
+	}
+	if err := s.client.doInto(ctx, http.MethodGet, "/channels", nil, &answer); err != nil {
+		return nil, err
+	}
+	if answer.Data == nil {
+		answer.Data = []Channel{}
+	}
+
+	return answer.Data, nil
+}
+
+// TestService writes to your workspace as a made-up customer.
+type TestService struct {
+	client *Client
+}
+
+// Inbound writes a message as a customer. Only a test key may call it, otherwise the API answers "test_only".
+func (s *TestService) Inbound(ctx context.Context, params InboundParams) (*InboundMessage, error) {
+	body := struct {
+		From    string `json:"from"`
+		Text    *Text  `json:"text,omitempty"`
+		Name    string `json:"name,omitempty"`
+		Type    string `json:"type,omitempty"`
+		Caption string `json:"caption,omitempty"`
+	}{From: params.From, Name: params.Name, Type: params.Type, Caption: params.Caption}
+	if params.Text != "" || params.Type == "" {
+		body.Text = &Text{Body: params.Text}
+	}
+
+	message := &InboundMessage{}
+	if err := s.client.doInto(ctx, http.MethodPost, "/test/inbound", body, message); err != nil {
+		return nil, err
+	}
+
+	return message, nil
 }
