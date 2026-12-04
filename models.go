@@ -114,6 +114,24 @@ type InboundParams struct {
 	Caption string
 }
 
+// ListContactsParams filters a contacts list. Zero values mean "not given".
+type ListContactsParams struct {
+	// Phone in E.164, such as "+77011234567". Lists only the contact with this phone.
+	Phone string
+	// Limit is how many contacts to return, 1 to 100. The API's default is 20.
+	Limit int
+	// After is the ID of the last contact on the previous page.
+	After string
+}
+
+// ListMessagesParams pages a conversation. Zero values mean "not given".
+type ListMessagesParams struct {
+	// Limit is how many messages to return, 1 to 100. The API's default is 20.
+	Limit int
+	// After is the ID of the last message on the previous page.
+	After string
+}
+
 // Media is an uploaded file, ready to send by its ID.
 type Media struct {
 	ID        string `json:"id"`
@@ -181,4 +199,63 @@ type ChannelRules struct {
 // ChannelWhatsApp holds the WhatsApp-only facts of a channel.
 type ChannelWhatsApp struct {
 	SharedWithPhoneApp bool `json:"shared_with_phone_app"`
+}
+
+// Contact is a customer of yours, with their channel and consent state.
+type Contact struct {
+	ID          string  `json:"id"`
+	Name        string  `json:"name"`
+	Phone       *string `json:"phone"`
+	InstagramID *string `json:"instagram_id"`
+	// Channel is the channel the customer last wrote on: "whatsapp", "instagram" or "simulator".
+	Channel       *string `json:"channel"`
+	FreeTextUntil *string `json:"free_text_until"`
+	Consent       bool    `json:"consent"`
+	OptedOut      bool    `json:"opted_out"`
+	LastMessageAt *string `json:"last_message_at"`
+	CreatedAt     string  `json:"created_at"`
+}
+
+// ContactPage is one page of contacts. HasMore is true when another page follows, read it with After.
+type ContactPage struct {
+	Data    []Contact `json:"data"`
+	HasMore bool      `json:"has_more"`
+}
+
+// ConversationMessage is one message of a conversation, in either direction. Direction is "inbound"
+// or "outbound". An inbound message fills From, Name, ReceivedAt and FreeTextUntil, an outbound one
+// fills To, Status, Error, SentBy and the time stamps. The content sits under Text, Template, Image,
+// Video, Audio or Voice, as Type says.
+type ConversationMessage struct {
+	Direction string    `json:"direction"`
+	ID        string    `json:"id"`
+	ContactID string    `json:"contact_id"`
+	Channel   string    `json:"channel"`
+	Type      string    `json:"type"`
+	Text      *Text     `json:"text"`
+	Template  *Template `json:"template"`
+	Image     *Image    `json:"image"`
+	Video     *Image    `json:"video"`
+	Audio     *Voice    `json:"audio"`
+	Voice     *Voice    `json:"voice"`
+
+	From          string  `json:"from"`
+	Name          string  `json:"name"`
+	ReceivedAt    string  `json:"received_at"`
+	FreeTextUntil *string `json:"free_text_until"`
+
+	To          string          `json:"to"`
+	Status      string          `json:"status"`
+	Error       json.RawMessage `json:"error"`
+	SentBy      string          `json:"sent_by"`
+	CreatedAt   string          `json:"created_at"`
+	SentAt      *string         `json:"sent_at"`
+	DeliveredAt *string         `json:"delivered_at"`
+	ReadAt      *string         `json:"read_at"`
+}
+
+// ConversationPage is one page of a conversation, newest first. HasMore is true when older messages remain.
+type ConversationPage struct {
+	Data    []ConversationMessage `json:"data"`
+	HasMore bool                  `json:"has_more"`
 }

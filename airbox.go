@@ -21,6 +21,7 @@ import (
 	"net/textproto"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -29,7 +30,7 @@ import (
 const DefaultBaseURL = "https://crm.fintelligence.kz/api/v1"
 
 // Version is the SDK's version, sent in the user agent.
-const Version = "0.2.0"
+const Version = "0.3.0"
 
 // Client is the Airbox API client. Make it with NewClient, then call its resources: client.Messages.Send(...).
 type Client struct {
@@ -43,7 +44,7 @@ type Client struct {
 	Templates *TemplatesService
 	// Media uploads a file to send by its id, and downloads one.
 	Media *MediaService
-	// Contacts records a customer's consent to be written to.
+	// Contacts lists and reads your contacts and their conversations, and records a customer's consent to be written to.
 	Contacts *ContactsService
 	// Channels lists your channels with their status, limits and rules.
 	Channels *ChannelsService
@@ -368,9 +369,66 @@ func escapeQuotes(value string) string {
 	return quoteEscaper.Replace(value)
 }
 
-// ContactsService records whether a customer agreed to be written to.
+// ContactsService lists and reads your contacts and their conversations, and records whether a customer agreed to be written to.
 type ContactsService struct {
 	client *Client
+}
+
+// pageQuery is the query string of a list call. Values left empty are not sent.
+func pageQuery(phone string, limit int, after string) string {
+	query := url.Values{}
+	if phone != "" {
+		query.Set("phone", phone)
+	}
+	if limit > 0 {
+		query.Set("limit", strconv.Itoa(limit))
+	}
+	if after != "" {
+		query.Set("after", after)
+	}
+	if len(query) == 0 {
+		return ""
+	}
+
+	return "?" + query.Encode()
+}
+
+// List returns a page of contacts, optionally only the one with this Phone (E.164, the + is optional).
+// Pass the ID of the last contact as After to read the next page.
+func (s *ContactsService) List(ctx context.Context, params ListContactsParams) (*ContactPage, error) {
+	page := &ContactPage{}
+	if err := s.client.doInto(ctx, http.MethodGet, "/contacts"+pageQuery(params.Phone, params.Limit, params.After), nil, page); err != nil {
+		return nil, err
+	}
+	if page.Data == nil {
+		page.Data = []Contact{}
+	}
+
+	return page, nil
+}
+
+// Get reads a contact by its id.
+func (s *ContactsService) Get(ctx context.Context, id string) (*Contact, error) {
+	contact := &Contact{}
+	if err := s.client.doInto(ctx, http.MethodGet, "/contacts/"+url.PathEscape(id), nil, contact); err != nil {
+		return nil, err
+	}
+
+	return contact, nil
+}
+
+// ListMessages returns a page of the conversation with a contact, newest first.
+// Pass the ID of the last message as After to read the next page.
+func (s *ContactsService) ListMessages(ctx context.Context, id string, params ListMessagesParams) (*ConversationPage, error) {
+	page := &ConversationPage{}
+	if err := s.client.doInto(ctx, http.MethodGet, "/contacts/"+url.PathEscape(id)+"/messages"+pageQuery("", params.Limit, params.After), nil, page); err != nil {
+		return nil, err
+	}
+	if page.Data == nil {
+		page.Data = []ConversationMessage{}
+	}
+
+	return page, nil
 }
 
 // GrantConsent records the customer's consent. phone is in E.164, such as "+77011234567".

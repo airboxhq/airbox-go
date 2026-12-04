@@ -2,7 +2,7 @@
 
 WhatsApp and Instagram messages through one REST API, from Go.
 
-> Version 0.2.0: the whole API. Messages, templates, media, consent, channels and test calls.
+> Version 0.3.0: the whole API. Messages, templates, media, contacts and their conversations, consent, channels and test calls.
 
 ## Install
 
@@ -91,6 +91,21 @@ bytes, err := client.Media.Download(ctx, media.ID)
 Send the file by its id with `MediaID: media.ID`.
 
 ## Contacts
+
+List contacts, find one by phone, read one and read its conversation, newest first. A list answers a page with `Data` and `HasMore`. Pass the last `ID` as `After` for the next page. Zero values in the params are left out of the request.
+
+```go
+page, err := client.Contacts.List(ctx, airbox.ListContactsParams{Phone: "+77011234567"})
+page, err = client.Contacts.List(ctx, airbox.ListContactsParams{Limit: 50, After: "0199c5e2-1f0a-7a42-8d1e-5b7c9a2e4f10"})
+
+contact, err := client.Contacts.Get(ctx, "0199c5e2-1f0a-7a42-8d1e-5b7c9a2e4f10")
+
+messages, err := client.Contacts.ListMessages(ctx, contact.ID, airbox.ListMessagesParams{Limit: 50})
+```
+
+Each conversation message has a `Direction`, `"inbound"` or `"outbound"`.
+
+Consent:
 
 ```go
 consent, err := client.Contacts.GrantConsent(ctx, "+77011234567")

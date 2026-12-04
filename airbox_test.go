@@ -12,16 +12,16 @@ import (
 )
 
 type seen struct {
-	method, path, rawPath, contentType, accept, auth, agent, idem string
-	body                                                          []byte
-	form                                                          *http.Request
+	method, path, rawPath, rawQuery, contentType, accept, auth, agent, idem string
+	body                                                                    []byte
+	form                                                                    *http.Request
 }
 
 func server(t *testing.T, status int, contentType, answer string) (*Client, *seen) {
 	t.Helper()
 	got := &seen{}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		got.method, got.path, got.rawPath = r.Method, r.URL.Path, r.URL.EscapedPath()
+		got.method, got.path, got.rawPath, got.rawQuery = r.Method, r.URL.Path, r.URL.EscapedPath(), r.URL.RawQuery
 		got.contentType, got.accept = r.Header.Get("Content-Type"), r.Header.Get("Accept")
 		got.auth, got.agent, got.idem = r.Header.Get("Authorization"), r.Header.Get("User-Agent"), r.Header.Get("Idempotency-Key")
 		if strings.HasPrefix(got.contentType, "multipart/") {
@@ -59,13 +59,13 @@ func checkCommon(t *testing.T, got *seen, method, path string) {
 	if got.auth != "Bearer key_test" {
 		t.Errorf("auth %q", got.auth)
 	}
-	if got.agent != "airbox-go/0.2.0" {
+	if got.agent != "airbox-go/0.3.0" {
 		t.Errorf("agent %q", got.agent)
 	}
 }
 
 func TestVersion(t *testing.T) {
-	if Version != "0.2.0" {
+	if Version != "0.3.0" {
 		t.Fatal(Version)
 	}
 }
@@ -291,6 +291,94 @@ func TestContactsConsent(t *testing.T) {
 	checkCommon(t, got, "DELETE", "/contacts/+77011234567/consent")
 	if got.rawPath != "/contacts/%2B77011234567/consent" || consent.Granted {
 		t.Errorf("raw %q %+v", got.rawPath, consent)
+	}
+}
+
+const contactJSON = `{"id":"0199c5e2-1f0a-7a42-8d1e-5b7c9a2e4f10","name":"Асель","phone":"+77011234567","instagram_id":null,"channel":"whatsapp","free_text_until":"2026-10-10T09:28:00+00:00","consent":true,"opted_out":false,"last_message_at":"2026-10-09T09:30:00+00:00","created_at":"2026-09-14T11:05:00+00:00"}`
+
+func TestContactsList(t *testing.T) {
+	c, got := server(t, 200, "application/json", `{"data":[`+contactJSON+`],"has_more":false}`)
+	page, err := c.Contacts.List(context.Background(), ListContactsParams{Phone: "+77011234567"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkCommon(t, got, "GET", "/contacts")
+	if got.rawQuery != "phone=%2B77011234567" {
+		t.Errorf("query %q", got.rawQuery)
+	}
+	if len(page.Data) != 1 || page.HasMore {
+		t.Fatalf("%+v", page)
+	}
+	contact := page.Data[0]
+	if contact.ID != "0199c5e2-1f0a-7a42-8d1e-5b7c9a2e4f10" || contact.Name != "Асель" || *contact.Phone != "+77011234567" || contact.InstagramID != nil ||
+		*contact.Channel != "whatsapp" || !contact.Consent || contact.OptedOut || *contact.LastMessageAt != "2026-10-09T09:30:00+00:00" {
+		t.Errorf("%+v", contact)
+	}
+}
+
+func TestContactsListQuery(t *testing.T) {
+	c, got := server(t, 200, "application/json", `{"data":[],"has_more":true}`)
+	page, err := c.Contacts.List(context.Background(), ListContactsParams{})
+	if err != nil || got.rawQuery != "" || page.Data == nil || len(page.Data) != 0 || !page.HasMore {
+		t.Errorf("query %q page %+v err %v", got.rawQuery, page, err)
+	}
+
+	if _, err := c.Contacts.List(context.Background(), ListContactsParams{Limit: 50, After: "abc"}); err != nil || got.rawQuery != "after=abc&limit=50" {
+		t.Errorf("query %q err %v", got.rawQuery, err)
+	}
+}
+
+func TestContactsGet(t *testing.T) {
+	c, got := server(t, 200, "application/json", contactJSON)
+	contact, err := c.Contacts.Get(context.Background(), "0199c5e2-1f0a-7a42-8d1e-5b7c9a2e4f10")
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkCommon(t, got, "GET", "/contacts/0199c5e2-1f0a-7a42-8d1e-5b7c9a2e4f10")
+	if contact.Name != "Асель" || contact.FreeTextUntil == nil || !contact.Consent {
+		t.Errorf("%+v", contact)
+	}
+}
+
+func TestContactsGetNotFound(t *testing.T) {
+	c, _ := server(t, 404, "application/json", `{"error":{"code":"not_found","message":"No such contact.","request_id":"req_1"}}`)
+	_, err := c.Contacts.Get(context.Background(), "nope")
+	var refusal *Error
+	if !errors.As(err, &refusal) || refusal.Status != 404 || refusal.Code != "not_found" || refusal.RequestID != "req_1" {
+		t.Errorf("%v", err)
+	}
+}
+
+func TestContactsListMessages(t *testing.T) {
+	answer := `{"data":[
+		{"direction":"outbound","id":"m2","to":"+77011234567","contact_id":"c1","channel":"whatsapp","type":"text","text":{"body":"Готов"},"status":"read","error":null,"sent_by":"api","created_at":"2026-10-09T09:30:00+00:00","sent_at":"2026-10-09T09:30:00+00:00","delivered_at":"2026-10-09T09:30:02+00:00","read_at":"2026-10-09T09:31:15+00:00"},
+		{"direction":"inbound","id":"m1","contact_id":"c1","from":"+77011234567","name":"Асель","channel":"whatsapp","type":"text","text":{"body":"Когда?"},"received_at":"2026-10-09T09:28:00+00:00","free_text_until":"2026-10-10T09:28:00+00:00"}
+	],"has_more":true}`
+	c, got := server(t, 200, "application/json", answer)
+	page, err := c.Contacts.ListMessages(context.Background(), "c1", ListMessagesParams{Limit: 50})
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkCommon(t, got, "GET", "/contacts/c1/messages")
+	if got.rawQuery != "limit=50" {
+		t.Errorf("query %q", got.rawQuery)
+	}
+	if len(page.Data) != 2 || !page.HasMore {
+		t.Fatalf("%+v", page)
+	}
+	out, in := page.Data[0], page.Data[1]
+	if out.Direction != "outbound" || out.To != "+77011234567" || out.Status != "read" || out.Text.Body != "Готов" || out.SentBy != "api" || *out.ReadAt != "2026-10-09T09:31:15+00:00" {
+		t.Errorf("%+v", out)
+	}
+	if in.Direction != "inbound" || in.From != "+77011234567" || in.Name != "Асель" || in.Text.Body != "Когда?" || in.ReceivedAt != "2026-10-09T09:28:00+00:00" || *in.FreeTextUntil != "2026-10-10T09:28:00+00:00" {
+		t.Errorf("%+v", in)
+	}
+
+	if _, err := c.Contacts.ListMessages(context.Background(), "c1", ListMessagesParams{}); err != nil || got.rawQuery != "" {
+		t.Errorf("query %q err %v", got.rawQuery, err)
+	}
+	if _, err := c.Contacts.ListMessages(context.Background(), "c1", ListMessagesParams{After: "m1"}); err != nil || got.rawQuery != "after=m1" {
+		t.Errorf("query %q err %v", got.rawQuery, err)
 	}
 }
 
