@@ -27,10 +27,10 @@ import (
 )
 
 // DefaultBaseURL is the production API. AIRBOX_BASE_URL in the environment points the client elsewhere.
-const DefaultBaseURL = "https://crm.fintelligence.kz/api/v1"
+const DefaultBaseURL = "https://api.airbox.kz/v1"
 
 // Version is the SDK's version, sent in the user agent.
-const Version = "0.3.0"
+const Version = "0.3.1"
 
 // Client is the Airbox API client. Make it with NewClient, then call its resources: client.Messages.Send(...).
 type Client struct {
