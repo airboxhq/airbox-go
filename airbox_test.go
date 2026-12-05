@@ -59,13 +59,13 @@ func checkCommon(t *testing.T, got *seen, method, path string) {
 	if got.auth != "Bearer key_test" {
 		t.Errorf("auth %q", got.auth)
 	}
-	if got.agent != "airbox-go/0.3.1" {
+	if got.agent != "airbox-go/0.3.2" {
 		t.Errorf("agent %q", got.agent)
 	}
 }
 
 func TestVersion(t *testing.T) {
-	if Version != "0.3.1" {
+	if Version != "0.3.2" {
 		t.Fatal(Version)
 	}
 }
