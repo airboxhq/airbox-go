@@ -4,7 +4,7 @@ WhatsApp and Instagram messages through one REST API, from Go.
 
 The [docs](https://airbox.kz/en/docs) cover every call, and [llms-full.txt](https://airbox.kz/llms-full.txt) gives a coding agent the whole API in one file.
 
-> Version 0.3.2: the whole API. Messages, templates, media, contacts and their conversations, consent, channels and test calls.
+> Version 0.3.3: the whole API. Messages, templates, media, contacts and their conversations, consent, channels and test calls.
 
 ## Install
 

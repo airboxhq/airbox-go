@@ -30,7 +30,7 @@ import (
 const DefaultBaseURL = "https://api.airbox.kz/v1"
 
 // Version is the SDK's version, sent in the user agent.
-const Version = "0.3.2"
+const Version = "0.3.3"
 
 // Client is the Airbox API client. Make it with NewClient, then call its resources: client.Messages.Send(...).
 type Client struct {

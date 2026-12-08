@@ -171,6 +171,7 @@ type Channel struct {
 	Account  *ChannelAccount   `json:"account"`
 	Quality  *string           `json:"quality"`
 	Limits   *ChannelLimits    `json:"limits"`
+	Health   *ChannelHealth    `json:"health"`
 	Rules    *ChannelRules     `json:"rules"`
 	Alerts   []json.RawMessage `json:"alerts"`
 	WhatsApp *ChannelWhatsApp  `json:"whatsapp"`
@@ -185,8 +186,29 @@ type ChannelAccount struct {
 
 // ChannelLimits are a channel's sending limits.
 type ChannelLimits struct {
-	NewCustomersPerDay int `json:"new_customers_per_day"`
-	MessagesPerSecond  int `json:"messages_per_second"`
+	NewCustomersPerDay  int  `json:"new_customers_per_day"`
+	NewCustomersLast24h *int `json:"new_customers_last_24h"`
+	MessagesPerSecond   int  `json:"messages_per_second"`
+}
+
+// ChannelHealth is Meta's verdict on a WhatsApp number: whether it can send, and why not. Nil on other channels.
+type ChannelHealth struct {
+	// Status is available, limited or blocked, nil until Meta is first asked.
+	Status *string `json:"status"`
+	// Reasons puts what blocks first, and is empty when all is well.
+	Reasons    []ChannelHealthReason `json:"reasons"`
+	NameStatus *string               `json:"name_status"`
+	CheckedAt  *string               `json:"checked_at"`
+}
+
+// ChannelHealthReason is one reason a number sends with limits or not at all.
+type ChannelHealthReason struct {
+	// Part is number, account, business or app.
+	Part string `json:"part"`
+	// Status is limited or blocked.
+	Status string `json:"status"`
+	// Cause is payment_failed or display_name_not_approved when Airbox knows it, nil otherwise. More may come.
+	Cause *string `json:"cause"`
 }
 
 // ChannelRules are what a channel allows.
