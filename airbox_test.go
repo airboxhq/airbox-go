@@ -59,13 +59,13 @@ func checkCommon(t *testing.T, got *seen, method, path string) {
 	if got.auth != "Bearer key_test" {
 		t.Errorf("auth %q", got.auth)
 	}
-	if got.agent != "airbox-go/0.3.3" {
+	if got.agent != "airbox-go/0.3.4" {
 		t.Errorf("agent %q", got.agent)
 	}
 }
 
 func TestVersion(t *testing.T) {
-	if Version != "0.3.3" {
+	if Version != "0.3.4" {
 		t.Fatal(Version)
 	}
 }
@@ -383,7 +383,7 @@ func TestContactsListMessages(t *testing.T) {
 }
 
 func TestChannelsList(t *testing.T) {
-	c, got := server(t, 200, "application/json", `{"data":[{"channel":"whatsapp","status":"connected","sends_to":"customers","account":{"address":"+77010000000","name":null,"url":null},"quality":"green","limits":{"new_customers_per_day":250,"new_customers_last_24h":12,"messages_per_second":80},"health":{"status":"blocked","reasons":[{"part":"account","status":"blocked","cause":"payment_failed"},{"part":"business","status":"limited","cause":null}],"name_status":"approved","checked_at":"2026-12-08T10:00:00+05:00"},"rules":{"free_text_window_hours":24,"templates":true,"receipts":["sent","read"]},"alerts":[],"whatsapp":{"shared_with_phone_app":true},"new_key":1},{"channel":"instagram","status":"off","sends_to":"x","account":null,"quality":null}]}`)
+	c, got := server(t, 200, "application/json", `{"data":[{"channel":"whatsapp","status":"connected","disconnect_reason":null,"sends_to":"customers","account":{"address":"+77010000000","name":null,"url":null},"quality":"green","limits":{"new_customers_per_day":250,"new_customers_last_24h":12,"messages_per_second":80},"health":{"status":"blocked","reasons":[{"part":"account","status":"blocked","cause":"payment_failed"},{"part":"business","status":"limited","cause":null}],"name_status":"approved","checked_at":"2026-12-08T10:00:00+05:00"},"rules":{"free_text_window_hours":24,"templates":true,"receipts":["sent","read"]},"alerts":[],"whatsapp":{"shared_with_phone_app":true},"new_key":1},{"channel":"instagram","status":"disconnected","disconnect_reason":"access_revoked","sends_to":"x","account":null,"quality":null}]}`)
 	channels, err := c.Channels.List(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -402,6 +402,9 @@ func TestChannelsList(t *testing.T) {
 	if *w.Limits.NewCustomersLast24h != 12 || *h.Status != "blocked" || len(h.Reasons) != 2 || h.Reasons[0].Part != "account" ||
 		*h.Reasons[0].Cause != "payment_failed" || h.Reasons[1].Status != "limited" || h.Reasons[1].Cause != nil || *h.NameStatus != "approved" {
 		t.Errorf("%+v", h)
+	}
+	if w.DisconnectReason != nil || *channels[1].DisconnectReason != "access_revoked" {
+		t.Errorf("%v %v", w.DisconnectReason, channels[1].DisconnectReason)
 	}
 	if channels[1].Account != nil || channels[1].Quality != nil || channels[1].WhatsApp != nil || channels[1].Health != nil {
 		t.Errorf("%+v", channels[1])

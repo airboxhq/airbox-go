@@ -165,16 +165,18 @@ type InboundMessage struct {
 
 // Channel is one of your channels with its status, limits and rules.
 type Channel struct {
-	Channel  string            `json:"channel"`
-	Status   string            `json:"status"`
-	SendsTo  string            `json:"sends_to"`
-	Account  *ChannelAccount   `json:"account"`
-	Quality  *string           `json:"quality"`
-	Limits   *ChannelLimits    `json:"limits"`
-	Health   *ChannelHealth    `json:"health"`
-	Rules    *ChannelRules     `json:"rules"`
-	Alerts   []json.RawMessage `json:"alerts"`
-	WhatsApp *ChannelWhatsApp  `json:"whatsapp"`
+	Channel string `json:"channel"`
+	Status  string `json:"status"`
+	// DisconnectReason says why a disconnected channel was cut: client_disconnected, phone_inactive, phone_changed, number_reregistered, account_deleted, disabled, access_revoked or other. Nil for any other status. More may come.
+	DisconnectReason *string           `json:"disconnect_reason"`
+	SendsTo          string            `json:"sends_to"`
+	Account          *ChannelAccount   `json:"account"`
+	Quality          *string           `json:"quality"`
+	Limits           *ChannelLimits    `json:"limits"`
+	Health           *ChannelHealth    `json:"health"`
+	Rules            *ChannelRules     `json:"rules"`
+	Alerts           []json.RawMessage `json:"alerts"`
+	WhatsApp         *ChannelWhatsApp  `json:"whatsapp"`
 }
 
 // ChannelAccount is the account behind a channel.
