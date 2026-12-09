@@ -1,8 +1,8 @@
 # Airbox Go SDK
 
-Send WhatsApp and Instagram messages with [Airbox](https://airbox.kz/en) from Go: one REST API for both.
+Send WhatsApp and Instagram messages with [Airbox](https://airboxhq.dev) from Go: one REST API for both.
 
-The [docs](https://airbox.kz/en/docs) cover every call, and [llms-full.txt](https://airbox.kz/llms-full.txt) gives a coding agent the whole API in one file.
+The [docs](https://airboxhq.dev/docs) cover every call, and [llms-full.txt](https://airboxhq.dev/llms-full.txt) gives a coding agent the whole API in one file.
 
 > Version 0.3.4: the whole API. Messages, templates, media, contacts and their conversations, consent, channels and test calls.
 
