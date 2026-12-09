@@ -152,15 +152,59 @@ type Consent struct {
 
 // InboundMessage is the customer message a test call wrote.
 type InboundMessage struct {
-	ID            string  `json:"id"`
-	ContactID     string  `json:"contact_id"`
-	From          string  `json:"from"`
-	Name          string  `json:"name"`
-	Channel       string  `json:"channel"`
-	Type          string  `json:"type"`
-	Text          *Text   `json:"text"`
-	ReceivedAt    string  `json:"received_at"`
-	FreeTextUntil *string `json:"free_text_until"`
+	ID        string `json:"id"`
+	ContactID string `json:"contact_id"`
+	From      string `json:"from"`
+	Name      string `json:"name"`
+	Channel   string `json:"channel"`
+	Type      string `json:"type"`
+	Text      *Text  `json:"text"`
+	// Voice, Audio, Image and Video hold a customer's file, as Type says.
+	Voice         *InboundMedia `json:"voice"`
+	Audio         *InboundMedia `json:"audio"`
+	Image         *InboundMedia `json:"image"`
+	Video         *InboundMedia `json:"video"`
+	ReceivedAt    string        `json:"received_at"`
+	FreeTextUntil *string       `json:"free_text_until"`
+}
+
+// InboundMedia is a file a customer sent. Download it with Media.Download and MediaID before ExpiresAt.
+type InboundMedia struct {
+	MediaID   *string `json:"media_id"`
+	MimeType  *string `json:"mime_type"`
+	SHA256    *string `json:"sha256"`
+	ExpiresAt *string `json:"expires_at"`
+	Caption   *string `json:"caption"`
+}
+
+// Message is a message you sent, with its status. The content sits under Text, Template, Image, Video, Audio
+// or Voice, as Type says.
+type Message struct {
+	ID        string    `json:"id"`
+	To        *string   `json:"to"`
+	ContactID *string   `json:"contact_id"`
+	Channel   string    `json:"channel"`
+	Type      string    `json:"type"`
+	Text      *Text     `json:"text"`
+	Template  *Template `json:"template"`
+	Image     *Image    `json:"image"`
+	Video     *Image    `json:"video"`
+	Audio     *Voice    `json:"audio"`
+	Voice     *Voice    `json:"voice"`
+	// Status is queued, sent, delivered, read, failed or refused.
+	Status      string        `json:"status"`
+	Error       *MessageError `json:"error"`
+	SentBy      string        `json:"sent_by"`
+	CreatedAt   string        `json:"created_at"`
+	SentAt      *string       `json:"sent_at"`
+	DeliveredAt *string       `json:"delivered_at"`
+	ReadAt      *string       `json:"read_at"`
+}
+
+// MessageError is why a message failed or was refused.
+type MessageError struct {
+	Code    string `json:"code"`
+	Message string `json:"message"`
 }
 
 // Channel is one of your channels with its status, limits and rules.

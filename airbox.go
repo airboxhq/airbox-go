@@ -27,10 +27,10 @@ import (
 )
 
 // DefaultBaseURL is the production API. AIRBOX_BASE_URL in the environment points the client elsewhere.
-const DefaultBaseURL = "https://api.airbox.kz/v1"
+const DefaultBaseURL = "https://api.airboxhq.dev/v1"
 
 // Version is the SDK's version, sent in the user agent.
-const Version = "0.3.4"
+const Version = "0.4.0"
 
 // Client is the Airbox API client. Make it with NewClient, then call its resources: client.Messages.Send(...).
 type Client struct {
@@ -50,6 +50,8 @@ type Client struct {
 	Channels *ChannelsService
 	// Test writes to your workspace as a customer. Only a test key may call it.
 	Test *TestService
+	// Webhooks verifies the events Airbox sends to your webhook address. It needs no API key.
+	Webhooks *WebhooksService
 }
 
 // ClientOption changes a new client.
@@ -82,6 +84,7 @@ func NewClient(apiKey string, options ...ClientOption) *Client {
 	c.Contacts = &ContactsService{client: c}
 	c.Channels = &ChannelsService{client: c}
 	c.Test = &TestService{client: c}
+	c.Webhooks = &WebhooksService{client: c}
 
 	return c
 }

@@ -4,7 +4,7 @@ Send WhatsApp and Instagram messages with [Airbox](https://airboxhq.dev) from Go
 
 The [docs](https://airboxhq.dev/docs) cover every call, and [llms-full.txt](https://airboxhq.dev/llms-full.txt) gives a coding agent the whole API in one file.
 
-> Version 0.3.4: the whole API. Messages, templates, media, contacts and their conversations, consent, channels and test calls.
+> Version 0.4.0: the whole API, and webhook verification with typed events. Messages, templates, media, contacts and their conversations, consent, channels, test calls and webhooks.
 
 ## Install
 
@@ -127,6 +127,52 @@ Only a test key may write as a customer. A live key gets the error `test_key_req
 ```go
 message, err := client.Test.Inbound(ctx, airbox.InboundParams{From: "+77011234567", Text: "Hello!", Name: "Asel"})
 ```
+
+## Webhooks
+
+Airbox signs every event it sends to your webhook address. `airbox.VerifyWebhook` checks the signature and the age, then returns the event typed. It needs no API key, so a receiver can use it alone. Pass the raw body exactly as received, never re-encoded JSON.
+
+```go
+func handler(w http.ResponseWriter, r *http.Request) {
+	body, _ := io.ReadAll(r.Body)
+
+	event, err := airbox.VerifyWebhook(body, r.Header, os.Getenv("AIRBOX_WEBHOOK_SECRET"))
+	if err != nil {
+		var refusal *airbox.WebhookVerificationError
+		if errors.As(err, &refusal) {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		w.WriteHeader(http.StatusInternalServerError)
+		return
+	}
+
+	switch data := event.Data.(type) {
+	case *airbox.InboundMessage:
+		fmt.Println("from", data.From)
+	case *airbox.Message:
+		fmt.Println(event.Type, data.Status)
+	}
+
+	w.WriteHeader(http.StatusOK)
+}
+```
+
+The secret starts with `whsec_`. An empty one reads `AIRBOX_WEBHOOK_SECRET`. `client.Webhooks.Verify` does the same from a client. An event more than 5 minutes off your clock is refused, and `airbox.WithWebhookTolerance` changes that.
+
+A refused event returns a `*airbox.WebhookVerificationError`, so answer 400. A missing or malformed secret returns a `*airbox.WebhookConfigError`, which is your setup, so answer 500.
+
+`event.Type` is one of these, and `event.Data` is its type:
+
+| Type | Data |
+| -- | -- |
+| `message.received` | `*airbox.InboundMessage` |
+| `message.status` | `*airbox.Message` |
+| `message.refused` | `*airbox.Message` |
+| `channel.updated` | `*airbox.Channel` |
+| `webhook.test` | `*airbox.WebhookTest` |
+
+A type this version does not know leaves `Data` as a `json.RawMessage`, so a new event never breaks your receiver. Answer 2xx within 5 seconds, and drop an event whose `webhook-id` you already took. The [webhook docs](https://airboxhq.dev/docs/webhooks) list every field.
 
 ## Errors
 
