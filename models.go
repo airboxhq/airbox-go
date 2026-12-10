@@ -8,7 +8,7 @@ type SendMessageParams struct {
 	To string `json:"to"`
 	// Channel is "whatsapp", "instagram" or "auto".
 	Channel string `json:"channel"`
-	// Type is "text", "template", "image", "video", "audio" or "voice".
+	// Type is "text", "template", "image", "video", "audio", "voice", "document", "buttons", "list" or "location".
 	Type     string    `json:"type"`
 	Text     *Text     `json:"text,omitempty"`
 	Template *Template `json:"template,omitempty"`
@@ -16,6 +16,10 @@ type SendMessageParams struct {
 	Video    *Image    `json:"video,omitempty"`
 	Audio    *Voice    `json:"audio,omitempty"`
 	Voice    *Voice    `json:"voice,omitempty"`
+	Document *Document `json:"document,omitempty"`
+	Buttons  *Buttons  `json:"buttons,omitempty"`
+	List     *List     `json:"list,omitempty"`
+	Location *Location `json:"location,omitempty"`
 }
 
 // Text is a text message's content.
@@ -44,6 +48,58 @@ type Image struct {
 type Voice struct {
 	URL     string `json:"url,omitempty"`
 	MediaID string `json:"media_id,omitempty"`
+}
+
+// Document is a document, by public link or by an uploaded file's id, with the name the customer sees.
+type Document struct {
+	URL      string `json:"url,omitempty"`
+	MediaID  string `json:"media_id,omitempty"`
+	Filename string `json:"filename,omitempty"`
+	Caption  string `json:"caption,omitempty"`
+}
+
+// ButtonOption is a reply button: the ID you get back on a tap, and the Title on the button, up to 20 characters.
+type ButtonOption struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
+}
+
+// Buttons is a text with 1 to 3 reply buttons. Header and Footer are optional.
+type Buttons struct {
+	Header  string         `json:"header,omitempty"`
+	Body    string         `json:"body"`
+	Footer  string         `json:"footer,omitempty"`
+	Options []ButtonOption `json:"options"`
+}
+
+// ListRow is a row of a list: the ID you get back on a choice, a Title up to 24 characters and an optional Description.
+type ListRow struct {
+	ID          string `json:"id"`
+	Title       string `json:"title"`
+	Description string `json:"description,omitempty"`
+}
+
+// ListSection is a titled group of rows.
+type ListSection struct {
+	Title string    `json:"title"`
+	Rows  []ListRow `json:"rows"`
+}
+
+// List is a list that opens from its Button, up to 10 rows in all. WhatsApp only.
+type List struct {
+	Header   string        `json:"header,omitempty"`
+	Body     string        `json:"body"`
+	Footer   string        `json:"footer,omitempty"`
+	Button   string        `json:"button"`
+	Sections []ListSection `json:"sections"`
+}
+
+// Location is a point on the map. Name and Address are optional. WhatsApp only.
+type Location struct {
+	Latitude  float64 `json:"latitude"`
+	Longitude float64 `json:"longitude"`
+	Name      string  `json:"name,omitempty"`
+	Address   string  `json:"address,omitempty"`
 }
 
 // SendTextParams is a text message. An empty Channel means "auto".
@@ -87,6 +143,47 @@ type SendVoiceParams struct {
 	Channel string
 }
 
+// SendDocumentParams is a document, by URL or MediaID. Filename and Caption are optional. An empty Channel means "auto".
+type SendDocumentParams struct {
+	To       string
+	URL      string
+	MediaID  string
+	Filename string
+	Caption  string
+	Channel  string
+}
+
+// SendButtonsParams is a text with 1 to 3 reply buttons. A tap comes back as ButtonReply. An empty Channel means "auto".
+type SendButtonsParams struct {
+	To      string
+	Header  string
+	Body    string
+	Footer  string
+	Options []ButtonOption
+	Channel string
+}
+
+// SendListParams is a list to choose from. A choice comes back as ListReply. An empty Channel means "auto".
+type SendListParams struct {
+	To       string
+	Header   string
+	Body     string
+	Footer   string
+	Button   string
+	Sections []ListSection
+	Channel  string
+}
+
+// SendLocationParams is a point on the map. An empty Channel means "auto".
+type SendLocationParams struct {
+	To        string
+	Latitude  float64
+	Longitude float64
+	Name      string
+	Address   string
+	Channel   string
+}
+
 // SendTemplateParams is a template send. An empty Channel means "whatsapp".
 type SendTemplateParams struct {
 	To       string
@@ -112,6 +209,11 @@ type InboundParams struct {
 	Name    string
 	Type    string
 	Caption string
+	// Location, ButtonReply and ListReply go with Type "location", "button_reply" and "list_reply". A tap or a
+	// choice answers the last buttons or list the test key sent the number.
+	Location    *Location
+	ButtonReply *ButtonOption
+	ListReply   *ListRow
 }
 
 // ListContactsParams filters a contacts list. Zero values mean "not given".
@@ -159,13 +261,43 @@ type InboundMessage struct {
 	Channel   string `json:"channel"`
 	Type      string `json:"type"`
 	Text      *Text  `json:"text"`
-	// Voice, Audio, Image and Video hold a customer's file, as Type says.
-	Voice         *InboundMedia `json:"voice"`
-	Audio         *InboundMedia `json:"audio"`
-	Image         *InboundMedia `json:"image"`
-	Video         *InboundMedia `json:"video"`
-	ReceivedAt    string        `json:"received_at"`
-	FreeTextUntil *string       `json:"free_text_until"`
+	// Voice, Audio, Image, Video and Document hold a customer's file, as Type says.
+	Voice    *InboundMedia `json:"voice"`
+	Audio    *InboundMedia `json:"audio"`
+	Image    *InboundMedia `json:"image"`
+	Video    *InboundMedia `json:"video"`
+	Document *InboundMedia `json:"document"`
+	// Location is a place the customer shared. ButtonReply is a tap on a button and ListReply a choice in a list.
+	Location      *InboundLocation `json:"location"`
+	ButtonReply   *ButtonReply     `json:"button_reply"`
+	ListReply     *ListReply       `json:"list_reply"`
+	ReceivedAt    string           `json:"received_at"`
+	FreeTextUntil *string          `json:"free_text_until"`
+}
+
+// InboundLocation is a place a customer shared. Name, Address and URL are nil when WhatsApp gives none.
+type InboundLocation struct {
+	Latitude  float64 `json:"latitude"`
+	Longitude float64 `json:"longitude"`
+	Name      *string `json:"name"`
+	Address   *string `json:"address"`
+	URL       *string `json:"url"`
+}
+
+// ButtonReply is a tap on your buttons or a template's. ReplyTo is the message it answers, nil when that did not go
+// through Airbox.
+type ButtonReply struct {
+	ID      string  `json:"id"`
+	Title   string  `json:"title"`
+	ReplyTo *string `json:"reply_to"`
+}
+
+// ListReply is a choice in your list. ReplyTo is the list it answers.
+type ListReply struct {
+	ID          string  `json:"id"`
+	Title       string  `json:"title"`
+	Description *string `json:"description"`
+	ReplyTo     *string `json:"reply_to"`
 }
 
 // InboundMedia is a file a customer sent. Download it with Media.Download and MediaID before ExpiresAt.
@@ -175,10 +307,11 @@ type InboundMedia struct {
 	SHA256    *string `json:"sha256"`
 	ExpiresAt *string `json:"expires_at"`
 	Caption   *string `json:"caption"`
+	// Filename is a document's name as the customer sent it, nil on Instagram.
+	Filename *string `json:"filename"`
 }
 
-// Message is a message you sent, with its status. The content sits under Text, Template, Image, Video, Audio
-// or Voice, as Type says.
+// Message is a message you sent, with its status. The content sits under the field Type names.
 type Message struct {
 	ID        string    `json:"id"`
 	To        *string   `json:"to"`
@@ -191,6 +324,10 @@ type Message struct {
 	Video     *Image    `json:"video"`
 	Audio     *Voice    `json:"audio"`
 	Voice     *Voice    `json:"voice"`
+	Document  *Document `json:"document"`
+	Buttons   *Buttons  `json:"buttons"`
+	List      *List     `json:"list"`
+	Location  *Location `json:"location"`
 	// Status is queued, sent, delivered, read, failed or refused.
 	Status      string        `json:"status"`
 	Error       *MessageError `json:"error"`
@@ -259,9 +396,11 @@ type ChannelHealthReason struct {
 
 // ChannelRules are what a channel allows.
 type ChannelRules struct {
-	FreeTextWindowHours int      `json:"free_text_window_hours"`
-	Templates           bool     `json:"templates"`
-	Receipts            []string `json:"receipts"`
+	FreeTextWindowHours int  `json:"free_text_window_hours"`
+	Templates           bool `json:"templates"`
+	// Types are the values of Type the channel takes. Another gets type_unsupported.
+	Types    []string `json:"types"`
+	Receipts []string `json:"receipts"`
 }
 
 // ChannelWhatsApp holds the WhatsApp-only facts of a channel.
@@ -292,20 +431,25 @@ type ContactPage struct {
 
 // ConversationMessage is one message of a conversation, in either direction. Direction is "inbound"
 // or "outbound". An inbound message fills From, Name, ReceivedAt and FreeTextUntil, an outbound one
-// fills To, Status, Error, SentBy and the time stamps. The content sits under Text, Template, Image,
-// Video, Audio or Voice, as Type says.
+// fills To, Status, Error, SentBy and the time stamps. The content sits under the field Type names.
 type ConversationMessage struct {
-	Direction string    `json:"direction"`
-	ID        string    `json:"id"`
-	ContactID string    `json:"contact_id"`
-	Channel   string    `json:"channel"`
-	Type      string    `json:"type"`
-	Text      *Text     `json:"text"`
-	Template  *Template `json:"template"`
-	Image     *Image    `json:"image"`
-	Video     *Image    `json:"video"`
-	Audio     *Voice    `json:"audio"`
-	Voice     *Voice    `json:"voice"`
+	Direction   string           `json:"direction"`
+	ID          string           `json:"id"`
+	ContactID   string           `json:"contact_id"`
+	Channel     string           `json:"channel"`
+	Type        string           `json:"type"`
+	Text        *Text            `json:"text"`
+	Template    *Template        `json:"template"`
+	Image       *Image           `json:"image"`
+	Video       *Image           `json:"video"`
+	Audio       *Voice           `json:"audio"`
+	Voice       *Voice           `json:"voice"`
+	Document    *Document        `json:"document"`
+	Buttons     *Buttons         `json:"buttons"`
+	List        *List            `json:"list"`
+	Location    *InboundLocation `json:"location"`
+	ButtonReply *ButtonReply     `json:"button_reply"`
+	ListReply   *ListReply       `json:"list_reply"`
 
 	From          string  `json:"from"`
 	Name          string  `json:"name"`

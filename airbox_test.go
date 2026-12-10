@@ -59,13 +59,13 @@ func checkCommon(t *testing.T, got *seen, method, path string) {
 	if got.auth != "Bearer key_test" {
 		t.Errorf("auth %q", got.auth)
 	}
-	if got.agent != "airbox-go/0.4.0" {
+	if got.agent != "airbox-go/0.5.0" {
 		t.Errorf("agent %q", got.agent)
 	}
 }
 
 func TestVersion(t *testing.T) {
-	if Version != "0.4.0" {
+	if Version != "0.5.0" {
 		t.Fatal(Version)
 	}
 }
@@ -136,6 +136,22 @@ func TestSendMedia(t *testing.T) {
 			_, err := c.Messages.SendVoice(context.Background(), SendVoiceParams{To: "+7", MediaID: "med_3"})
 			return err
 		}, `{"to":"+7","channel":"auto","type":"voice","voice":{"media_id":"med_3"}}`},
+		{"document", func(c *Client) error {
+			_, err := c.Messages.SendDocument(context.Background(), SendDocumentParams{To: "+7", URL: "https://x/1042.pdf", Filename: "invoice-1042.pdf"})
+			return err
+		}, `{"to":"+7","channel":"auto","type":"document","document":{"url":"https://x/1042.pdf","filename":"invoice-1042.pdf"}}`},
+		{"buttons", func(c *Client) error {
+			_, err := c.Messages.SendButtons(context.Background(), SendButtonsParams{To: "+7", Body: "When?", Options: []ButtonOption{{ID: "today", Title: "Today"}}})
+			return err
+		}, `{"to":"+7","channel":"auto","type":"buttons","buttons":{"body":"When?","options":[{"id":"today","title":"Today"}]}}`},
+		{"list", func(c *Client) error {
+			_, err := c.Messages.SendList(context.Background(), SendListParams{To: "+7", Body: "When?", Button: "Pick", Sections: []ListSection{{Title: "Today", Rows: []ListRow{{ID: "today-18", Title: "18:00"}}}}, Channel: "whatsapp"})
+			return err
+		}, `{"to":"+7","channel":"whatsapp","type":"list","list":{"body":"When?","button":"Pick","sections":[{"title":"Today","rows":[{"id":"today-18","title":"18:00"}]}]}}`},
+		{"location", func(c *Client) error {
+			_, err := c.Messages.SendLocation(context.Background(), SendLocationParams{To: "+7", Latitude: 43.238949, Longitude: 76.889709, Name: "Pickup point"})
+			return err
+		}, `{"to":"+7","channel":"auto","type":"location","location":{"latitude":43.238949,"longitude":76.889709,"name":"Pickup point"}}`},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -426,6 +442,20 @@ func TestTestInbound(t *testing.T) {
 	}
 	if message.ID != "in_1" || message.Text.Body != "Hello" || *message.FreeTextUntil == "" {
 		t.Errorf("%+v", message)
+	}
+}
+
+func TestTestInboundTap(t *testing.T) {
+	c, got := server(t, 201, "application/json", `{"id":"in_3","type":"button_reply","button_reply":{"id":"today","title":"Today","reply_to":"msg_1"},"text":{"body":"Today"}}`)
+	message, err := c.Test.Inbound(context.Background(), InboundParams{From: "+7", Type: "button_reply", ButtonReply: &ButtonOption{ID: "today", Title: "Today"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := `{"from":"+7","type":"button_reply","button_reply":{"id":"today","title":"Today"}}`; string(got.body) != want {
+		t.Errorf("body %s", got.body)
+	}
+	if message.ButtonReply == nil || message.ButtonReply.ID != "today" || *message.ButtonReply.ReplyTo != "msg_1" {
+		t.Errorf("%+v", message.ButtonReply)
 	}
 }
 

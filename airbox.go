@@ -30,7 +30,7 @@ import (
 const DefaultBaseURL = "https://api.airboxhq.dev/v1"
 
 // Version is the SDK's version, sent in the user agent.
-const Version = "0.4.0"
+const Version = "0.5.0"
 
 // Client is the Airbox API client. Make it with NewClient, then call its resources: client.Messages.Send(...).
 type Client struct {
@@ -280,6 +280,47 @@ func (s *MessagesService) SendVoice(ctx context.Context, params SendVoiceParams,
 	}, options)
 }
 
+// SendDocument sends a document by URL or MediaID, with the Filename the customer sees and an optional Caption.
+func (s *MessagesService) SendDocument(ctx context.Context, params SendDocumentParams, options ...RequestOption) (map[string]any, error) {
+	return s.sendTyped(ctx, &SendMessageParams{
+		To:       params.To,
+		Channel:  orDefault(params.Channel, "auto"),
+		Type:     "document",
+		Document: &Document{URL: params.URL, MediaID: params.MediaID, Filename: params.Filename, Caption: params.Caption},
+	}, options)
+}
+
+// SendButtons sends a text with 1 to 3 reply buttons. A tap comes back in message.received as ButtonReply.
+func (s *MessagesService) SendButtons(ctx context.Context, params SendButtonsParams, options ...RequestOption) (map[string]any, error) {
+	return s.sendTyped(ctx, &SendMessageParams{
+		To:      params.To,
+		Channel: orDefault(params.Channel, "auto"),
+		Type:    "buttons",
+		Buttons: &Buttons{Header: params.Header, Body: params.Body, Footer: params.Footer, Options: params.Options},
+	}, options)
+}
+
+// SendList sends a list that opens from its Button, up to 10 rows in all. A choice comes back as ListReply.
+// WhatsApp only.
+func (s *MessagesService) SendList(ctx context.Context, params SendListParams, options ...RequestOption) (map[string]any, error) {
+	return s.sendTyped(ctx, &SendMessageParams{
+		To:      params.To,
+		Channel: orDefault(params.Channel, "auto"),
+		Type:    "list",
+		List:    &List{Header: params.Header, Body: params.Body, Footer: params.Footer, Button: params.Button, Sections: params.Sections},
+	}, options)
+}
+
+// SendLocation sends a point on the map, with an optional Name and Address. WhatsApp only.
+func (s *MessagesService) SendLocation(ctx context.Context, params SendLocationParams, options ...RequestOption) (map[string]any, error) {
+	return s.sendTyped(ctx, &SendMessageParams{
+		To:       params.To,
+		Channel:  orDefault(params.Channel, "auto"),
+		Type:     "location",
+		Location: &Location{Latitude: params.Latitude, Longitude: params.Longitude, Name: params.Name, Address: params.Address},
+	}, options)
+}
+
 // TemplatesService lists your approved WhatsApp templates and sends one.
 type TemplatesService struct {
 	client *Client
@@ -481,12 +522,15 @@ type TestService struct {
 // Inbound writes a message as a customer. Only a test key may call it, otherwise the API answers "test_key_required".
 func (s *TestService) Inbound(ctx context.Context, params InboundParams) (*InboundMessage, error) {
 	body := struct {
-		From    string `json:"from"`
-		Text    *Text  `json:"text,omitempty"`
-		Name    string `json:"name,omitempty"`
-		Type    string `json:"type,omitempty"`
-		Caption string `json:"caption,omitempty"`
-	}{From: params.From, Name: params.Name, Type: params.Type, Caption: params.Caption}
+		From        string        `json:"from"`
+		Text        *Text         `json:"text,omitempty"`
+		Name        string        `json:"name,omitempty"`
+		Type        string        `json:"type,omitempty"`
+		Caption     string        `json:"caption,omitempty"`
+		Location    *Location     `json:"location,omitempty"`
+		ButtonReply *ButtonOption `json:"button_reply,omitempty"`
+		ListReply   *ListRow      `json:"list_reply,omitempty"`
+	}{From: params.From, Name: params.Name, Type: params.Type, Caption: params.Caption, Location: params.Location, ButtonReply: params.ButtonReply, ListReply: params.ListReply}
 	if params.Text != "" || params.Type == "" {
 		body.Text = &Text{Body: params.Text}
 	}

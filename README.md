@@ -4,7 +4,7 @@ Send WhatsApp and Instagram messages with [Airbox](https://airboxhq.dev) from Go
 
 The [docs](https://airboxhq.dev/docs) cover every call, and [llms-full.txt](https://airboxhq.dev/llms-full.txt) gives a coding agent the whole API in one file.
 
-> Version 0.4.0: the whole API, and webhook verification with typed events. Messages, templates, media, contacts and their conversations, consent, channels, test calls and webhooks.
+> Version 0.5.0: the whole API, and webhook verification with typed events. Messages, templates, media, contacts and their conversations, consent, channels, test calls and webhooks.
 
 ## Install
 
@@ -57,7 +57,19 @@ client.Messages.SendImage(ctx, airbox.SendImageParams{To: "+77011234567", URL: "
 client.Messages.SendVideo(ctx, airbox.SendVideoParams{To: "+77011234567", MediaID: "med_123"})
 client.Messages.SendAudio(ctx, airbox.SendAudioParams{To: "+77011234567", URL: "https://example.com/a.mp3"})
 client.Messages.SendVoice(ctx, airbox.SendVoiceParams{To: "+77011234567", MediaID: "med_456"})
+client.Messages.SendDocument(ctx, airbox.SendDocumentParams{To: "+77011234567", URL: "https://example.com/1042.pdf", Filename: "invoice-1042.pdf"})
+client.Messages.SendButtons(ctx, airbox.SendButtonsParams{
+	To:   "+77011234567",
+	Body: "Your order is ready. When will you pick it up?",
+	Options: []airbox.ButtonOption{
+		{ID: "pickup-today", Title: "Today"},
+		{ID: "pickup-tomorrow", Title: "Tomorrow"},
+	},
+})
+client.Messages.SendLocation(ctx, airbox.SendLocationParams{To: "+77011234567", Latitude: 43.238949, Longitude: 76.889709, Name: "Pickup point"})
 ```
+
+A tap comes back in `message.received` as `ButtonReply`, with your `ID` and the message it answers in `ReplyTo`. `SendList` sends a list, and a choice comes back as `ListReply`. Lists and locations go on WhatsApp only.
 
 `Send` takes the full body when you want it, and `Get` reads a message back with its status:
 
