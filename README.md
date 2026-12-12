@@ -2,7 +2,7 @@
 
 Send WhatsApp and Instagram messages with [Airbox](https://airboxhq.dev) from Go: one REST API for both.
 
-The [docs](https://airboxhq.dev/docs) cover every call, and [llms-full.txt](https://airboxhq.dev/llms-full.txt) gives a coding agent the whole API in one file.
+The [docs](https://airboxhq.dev/docs) cover the API, [this SDK's page](https://airboxhq.dev/docs/sdks/go) shows every call in it with its endpoint, and [llms-full.txt](https://airboxhq.dev/llms-full.txt) gives a coding agent the whole API in one file.
 
 > Version 0.5.0: the whole API, and webhook verification with typed events. Messages, templates, media, contacts and their conversations, consent, channels, test calls and webhooks.
 
