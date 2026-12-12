@@ -51,7 +51,7 @@ func signedHeader(t *testing.T, body string, offset time.Duration) http.Header {
 }
 
 func envelope(kind, data string) string {
-	return `{"type":"` + kind + `","timestamp":"2026-10-09T09:30:00+00:00","workspace":` + workspaceJSON + `,"data":` + data + `}`
+	return `{"type":"` + kind + `","mode":"live","timestamp":"2026-10-09T09:30:00+00:00","workspace":` + workspaceJSON + `,"data":` + data + `}`
 }
 
 func refused(t *testing.T, err error) {
@@ -73,7 +73,7 @@ func TestVerifyWebhookFixedVector(t *testing.T) {
 		t.Fatal(err)
 	}
 	data, ok := event.Data.(*WebhookTest)
-	if event.Type != EventWebhookTest || !ok || data.Message == "" || event.Workspace.Name != "Smile Clinic" {
+	if event.Type != EventWebhookTest || !ok || data.Message == "" || event.Workspace.Name != "Smile Clinic" || event.Mode != "" {
 		t.Fatalf("%+v", event)
 	}
 
@@ -99,7 +99,7 @@ func TestVerifyWebhookTypedEvents(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", kind, err)
 		}
-		if event.Type != kind || event.Timestamp != "2026-10-09T09:30:00+00:00" || event.Workspace.ID != "ws_1" {
+		if event.Type != kind || event.Mode != ModeLive || event.Timestamp != "2026-10-09T09:30:00+00:00" || event.Workspace.ID != "ws_1" {
 			t.Fatalf("%s: %+v", kind, event)
 		}
 		switch data := event.Data.(type) {

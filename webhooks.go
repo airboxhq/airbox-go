@@ -43,6 +43,15 @@ func (e *WebhookConfigError) Error() string {
 	return e.Message
 }
 
+// Mode says whether an event is test or live.
+type Mode string
+
+// The modes of an event: ModeTest for the simulator and the test event, ModeLive for real channels.
+const (
+	ModeTest Mode = "test"
+	ModeLive Mode = "live"
+)
+
 // Workspace is the workspace an event belongs to.
 type Workspace struct {
 	ID   string `json:"id"`
@@ -57,9 +66,11 @@ type WebhookTest struct {
 // WebhookEvent is a verified event. Type says what happened and Data holds its payload, so switch on Data:
 // *InboundMessage for message.received, *Message for message.status and message.refused, *Channel for
 // channel.updated and *WebhookTest for webhook.test. A type this SDK does not know yet leaves Data as the raw
-// json.RawMessage, so a new event never breaks a receiver.
+// json.RawMessage, so a new event never breaks a receiver. Mode is ModeTest or ModeLive, so one address can hear both,
+// and empty on events sent before 12 December 2026.
 type WebhookEvent struct {
 	Type      string
+	Mode      Mode
 	Timestamp string
 	Workspace Workspace
 	Data      any
@@ -186,6 +197,7 @@ func allDigits(value string) bool {
 func parseWebhookEvent(payload []byte) (*WebhookEvent, error) {
 	var envelope struct {
 		Type      string          `json:"type"`
+		Mode      Mode            `json:"mode"`
 		Timestamp string          `json:"timestamp"`
 		Workspace Workspace       `json:"workspace"`
 		Data      json.RawMessage `json:"data"`
@@ -205,11 +217,11 @@ func parseWebhookEvent(payload []byte) (*WebhookEvent, error) {
 	case EventWebhookTest:
 		data = &WebhookTest{}
 	default:
-		return &WebhookEvent{Type: envelope.Type, Timestamp: envelope.Timestamp, Workspace: envelope.Workspace, Data: envelope.Data}, nil
+		return &WebhookEvent{Type: envelope.Type, Mode: envelope.Mode, Timestamp: envelope.Timestamp, Workspace: envelope.Workspace, Data: envelope.Data}, nil
 	}
 	if err := json.Unmarshal(envelope.Data, data); err != nil {
 		return nil, &WebhookVerificationError{Message: "the event data does not match its type"}
 	}
 
-	return &WebhookEvent{Type: envelope.Type, Timestamp: envelope.Timestamp, Workspace: envelope.Workspace, Data: data}, nil
+	return &WebhookEvent{Type: envelope.Type, Mode: envelope.Mode, Timestamp: envelope.Timestamp, Workspace: envelope.Workspace, Data: data}, nil
 }

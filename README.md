@@ -4,7 +4,7 @@ Send WhatsApp and Instagram messages with [Airbox](https://airboxhq.dev) from Go
 
 The [docs](https://airboxhq.dev/docs) cover the API, [this SDK's page](https://airboxhq.dev/docs/sdks/go) shows every call in it with its endpoint, and [llms-full.txt](https://airboxhq.dev/llms-full.txt) gives a coding agent the whole API in one file.
 
-> Version 0.5.0: the whole API, and webhook verification with typed events. Messages, templates, media, contacts and their conversations, consent, channels, test calls and webhooks.
+> Version 0.6.0: the whole API, and webhook verification with typed events that say test or live. Messages, templates, media, contacts and their conversations, consent, channels, test calls and webhooks.
 
 ## Install
 
@@ -183,6 +183,8 @@ A refused event returns a `*airbox.WebhookVerificationError`, so answer 400. A m
 | `message.refused` | `*airbox.Message` |
 | `channel.updated` | `*airbox.Channel` |
 | `webhook.test` | `*airbox.WebhookTest` |
+
+`event.Mode` is `airbox.ModeTest` for the simulator and the test event, `airbox.ModeLive` for real channels, so one address can hear both. It is empty on events sent before 12 December 2026.
 
 A type this version does not know leaves `Data` as a `json.RawMessage`, so a new event never breaks your receiver. Answer 2xx within 5 seconds, and drop an event whose `webhook-id` you already took. The [webhook docs](https://airboxhq.dev/docs/webhooks) list every field.
 
