@@ -66,9 +66,11 @@ type WebhookTest struct {
 // WebhookEvent is a verified event. Type says what happened and Data holds its payload, so switch on Data:
 // *InboundMessage for message.received, *Message for message.status and message.refused, *Channel for
 // channel.updated and *WebhookTest for webhook.test. A type this SDK does not know yet leaves Data as the raw
-// json.RawMessage, so a new event never breaks a receiver. Mode is ModeTest or ModeLive, so one address can hear both,
-// and empty on events sent before 12 December 2026.
+// json.RawMessage, so a new event never breaks a receiver. ID is the webhook-id header, the same on every retry, so skip
+// an ID you have handled. Mode is ModeTest or ModeLive, so one address can hear both, and empty on events sent before
+// 12 December 2026.
 type WebhookEvent struct {
+	ID        string
 	Type      string
 	Mode      Mode
 	Timestamp string
@@ -150,7 +152,13 @@ func VerifyWebhook(payload []byte, header http.Header, secret string, options ..
 		return nil, &WebhookVerificationError{Message: "no signature matches"}
 	}
 
-	return parseWebhookEvent(payload)
+	event, err := parseWebhookEvent(payload)
+	if err != nil {
+		return nil, err
+	}
+	event.ID = id
+
+	return event, nil
 }
 
 func webhookKey(secret string) ([]byte, error) {

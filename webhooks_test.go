@@ -73,7 +73,7 @@ func TestVerifyWebhookFixedVector(t *testing.T) {
 		t.Fatal(err)
 	}
 	data, ok := event.Data.(*WebhookTest)
-	if event.Type != EventWebhookTest || !ok || data.Message == "" || event.Workspace.Name != "Smile Clinic" || event.Mode != "" {
+	if event.Type != EventWebhookTest || !ok || data.Message == "" || event.Workspace.Name != "Smile Clinic" || event.Mode != "" || event.ID != vectorID {
 		t.Fatalf("%+v", event)
 	}
 
@@ -99,7 +99,7 @@ func TestVerifyWebhookTypedEvents(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: %v", kind, err)
 		}
-		if event.Type != kind || event.Mode != ModeLive || event.Timestamp != "2026-10-09T09:30:00+00:00" || event.Workspace.ID != "ws_1" {
+		if event.ID != "msg_1" || event.Type != kind || event.Mode != ModeLive || event.Timestamp != "2026-10-09T09:30:00+00:00" || event.Workspace.ID != "ws_1" {
 			t.Fatalf("%s: %+v", kind, event)
 		}
 		switch data := event.Data.(type) {
