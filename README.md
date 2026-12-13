@@ -188,6 +188,12 @@ A refused event returns a `*airbox.WebhookVerificationError`, so answer 400. A m
 
 A type this version does not know leaves `Data` as a `json.RawMessage`, so a new event never breaks your receiver. Answer 2xx within 5 seconds, and drop an event whose `webhook-id` you already took. The [webhook docs](https://airboxhq.dev/docs/webhooks) list every field.
 
+To try a receiver on your computer, the [Airbox CLI](https://github.com/airboxhq/cli) forwards your workspace's test events to it, signed as Airbox signs them. It takes a test key from `AIRBOX_API_KEY` and saves the listen secret as `AIRBOX_WEBHOOK_SECRET` in `.env`:
+
+```bash
+npx -y @airboxhq/cli webhooks listen --forward-to http://localhost:8080/airbox/webhook
+```
+
 ## Errors
 
 A refused request returns an `*airbox.Error` with the API's own `Code`, the HTTP `Status` and the `RequestID` to quote to support:
