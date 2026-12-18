@@ -30,7 +30,7 @@ import (
 const DefaultBaseURL = "https://api.airboxhq.dev/v1"
 
 // Version is the SDK's version, sent in the user agent.
-const Version = "0.8.0"
+const Version = "0.9.0"
 
 // Client is the Airbox API client. Make it with NewClient, then call its resources: client.Messages.Send(...).
 type Client struct {
@@ -530,7 +530,8 @@ func (s *TestService) Inbound(ctx context.Context, params InboundParams) (*Inbou
 		Location    *Location     `json:"location,omitempty"`
 		ButtonReply *ButtonOption `json:"button_reply,omitempty"`
 		ListReply   *ListRow      `json:"list_reply,omitempty"`
-	}{From: params.From, Name: params.Name, Type: params.Type, Caption: params.Caption, Location: params.Location, ButtonReply: params.ButtonReply, ListReply: params.ListReply}
+		ReplyTo     *ReplyTo      `json:"reply_to,omitempty"`
+	}{From: params.From, Name: params.Name, Type: params.Type, Caption: params.Caption, Location: params.Location, ButtonReply: params.ButtonReply, ListReply: params.ListReply, ReplyTo: params.ReplyTo}
 	if params.Text != "" || params.Type == "" {
 		body.Text = &Text{Body: params.Text}
 	}
@@ -541,4 +542,48 @@ func (s *TestService) Inbound(ctx context.Context, params InboundParams) (*Inbou
 	}
 
 	return message, nil
+}
+
+// Reaction writes a reaction as a customer to a message they wrote or one you sent. Only a test key may call it.
+func (s *TestService) Reaction(ctx context.Context, params ReactionParams) (*Reaction, error) {
+	type reaction struct {
+		MessageID string  `json:"message_id"`
+		Emoji     *string `json:"emoji,omitempty"`
+		Action    string  `json:"action,omitempty"`
+	}
+	body := struct {
+		From     string   `json:"from"`
+		Type     string   `json:"type"`
+		Reaction reaction `json:"reaction"`
+	}{From: params.From, Type: "reaction", Reaction: reaction{MessageID: params.MessageID, Action: params.Action}}
+	if params.Emoji != "" {
+		body.Reaction.Emoji = &params.Emoji
+	}
+
+	result := &Reaction{}
+	if err := s.client.doInto(ctx, http.MethodPost, "/test/inbound", body, result); err != nil {
+		return nil, err
+	}
+
+	return result, nil
+}
+
+// Edit writes an edit as a customer of a text message they wrote. Only a test key may call it.
+func (s *TestService) Edit(ctx context.Context, params EditParams) (*Edit, error) {
+	type edit struct {
+		MessageID string `json:"message_id"`
+		Text      string `json:"text"`
+	}
+	body := struct {
+		From string `json:"from"`
+		Type string `json:"type"`
+		Edit edit   `json:"edit"`
+	}{From: params.From, Type: "edit", Edit: edit{MessageID: params.MessageID, Text: params.Text}}
+
+	result := &Edit{}
+	if err := s.client.doInto(ctx, http.MethodPost, "/test/inbound", body, result); err != nil {
+		return nil, err
+	}
+
+	return result, nil
 }

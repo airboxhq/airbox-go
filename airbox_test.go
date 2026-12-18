@@ -59,13 +59,13 @@ func checkCommon(t *testing.T, got *seen, method, path string) {
 	if got.auth != "Bearer key_test" {
 		t.Errorf("auth %q", got.auth)
 	}
-	if got.agent != "airbox-go/0.8.0" {
+	if got.agent != "airbox-go/0.9.0" {
 		t.Errorf("agent %q", got.agent)
 	}
 }
 
 func TestVersion(t *testing.T) {
-	if Version != "0.8.0" {
+	if Version != "0.9.0" {
 		t.Fatal(Version)
 	}
 }
@@ -525,5 +525,87 @@ func TestNetworkError(t *testing.T) {
 	var refusal *Error
 	if !errors.As(err, &refusal) || refusal.Code != "network_error" || refusal.Status != 0 {
 		t.Fatal(err)
+	}
+}
+
+func TestInboundReplyToAndEditedAt(t *testing.T) {
+	var in InboundMessage
+	if err := json.Unmarshal([]byte(`{"id":"i1","contact_id":"c1","from":"igsid","name":"Asel","channel":"instagram","type":"text","reply_to":{"type":"story","id":"st1","url":null},"edited_at":"2026-10-09T09:31:00+00:00"}`), &in); err != nil {
+		t.Fatal(err)
+	}
+	if in.ReplyTo == nil || in.ReplyTo.Type != "story" || in.ReplyTo.ID != "st1" || in.ReplyTo.URL != nil || in.EditedAt == nil || *in.EditedAt != "2026-10-09T09:31:00+00:00" {
+		t.Errorf("%+v", in)
+	}
+
+	var plain InboundMessage
+	if err := json.Unmarshal([]byte(`{"id":"i2","reply_to":null,"edited_at":null}`), &plain); err != nil {
+		t.Fatal(err)
+	}
+	if plain.ReplyTo != nil || plain.EditedAt != nil {
+		t.Errorf("%+v", plain)
+	}
+
+	var turn ConversationMessage
+	if err := json.Unmarshal([]byte(`{"direction":"inbound","id":"i3","reply_to":{"type":"story","id":"st2","url":"https://x"},"edited_at":null}`), &turn); err != nil {
+		t.Fatal(err)
+	}
+	if turn.ReplyTo == nil || *turn.ReplyTo.URL != "https://x" || turn.EditedAt != nil {
+		t.Errorf("%+v", turn)
+	}
+}
+
+func TestTestInboundStoryReply(t *testing.T) {
+	c, got := server(t, 201, "application/json", `{"id":"i1","reply_to":{"type":"story","id":"st1","url":"https://x"},"edited_at":null}`)
+	message, err := c.Test.Inbound(context.Background(), InboundParams{From: "+7", Text: "Nice", ReplyTo: &ReplyTo{Type: "story", ID: "st1"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := `{"from":"+7","text":{"body":"Nice"},"reply_to":{"type":"story","id":"st1","url":null}}`; string(got.body) != want {
+		t.Errorf("body %s", got.body)
+	}
+	if message.ReplyTo == nil || message.ReplyTo.ID != "st1" {
+		t.Errorf("%+v", message)
+	}
+}
+
+func TestTestReaction(t *testing.T) {
+	c, got := server(t, 201, "application/json", `{"message_id":"m1","contact_id":"c1","from":"+7","user_id":null,"username":null,"channel":"simulator","emoji":"x","action":"added","reacted_at":"2026-10-09T09:30:00+00:00"}`)
+	reaction, err := c.Test.Reaction(context.Background(), ReactionParams{From: "+7", MessageID: "m1", Emoji: "x"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkCommon(t, got, "POST", "/test/inbound")
+	if want := `{"from":"+7","type":"reaction","reaction":{"message_id":"m1","emoji":"x"}}`; string(got.body) != want {
+		t.Errorf("body %s", got.body)
+	}
+	if reaction.MessageID == nil || *reaction.MessageID != "m1" || reaction.Action != "added" || reaction.Channel != "simulator" || reaction.UserID != nil {
+		t.Errorf("%+v", reaction)
+	}
+
+	c, got = server(t, 201, "application/json", `{"message_id":null,"contact_id":"c1","from":"+7","user_id":null,"username":null,"channel":"simulator","emoji":"","action":"removed","reacted_at":"2026-10-09T09:30:00+00:00"}`)
+	reaction, err = c.Test.Reaction(context.Background(), ReactionParams{From: "+7", MessageID: "m1", Action: "removed"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := `{"from":"+7","type":"reaction","reaction":{"message_id":"m1","action":"removed"}}`; string(got.body) != want {
+		t.Errorf("body %s", got.body)
+	}
+	if reaction.MessageID != nil || reaction.Action != "removed" || reaction.Emoji != "" {
+		t.Errorf("%+v", reaction)
+	}
+}
+
+func TestTestEdit(t *testing.T) {
+	c, got := server(t, 201, "application/json", `{"id":"m1","contact_id":"c1","from":"+7","user_id":null,"username":null,"channel":"simulator","text":"New","edit_count":2,"edited_at":"2026-10-09T09:30:00+00:00"}`)
+	edit, err := c.Test.Edit(context.Background(), EditParams{From: "+7", MessageID: "m1", Text: "New"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkCommon(t, got, "POST", "/test/inbound")
+	if want := `{"from":"+7","type":"edit","edit":{"message_id":"m1","text":"New"}}`; string(got.body) != want {
+		t.Errorf("body %s", got.body)
+	}
+	if edit.ID != "m1" || edit.Text != "New" || edit.EditCount != 2 || edit.EditedAt == "" {
+		t.Errorf("%+v", edit)
 	}
 }

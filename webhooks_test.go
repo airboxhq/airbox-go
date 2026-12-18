@@ -88,6 +88,8 @@ func TestVerifyWebhookTypedEvents(t *testing.T) {
 	message := `{"id":"m1","to":"+77011234567","contact_id":"c1","channel":"whatsapp","type":"text","text":{"body":"Hi"},"status":"refused","error":{"code":"no_consent","message":"No."},"sent_by":"api","created_at":"2026-10-09T09:30:00+00:00","sent_at":null,"delivered_at":null,"read_at":null}`
 	cases := map[string]string{
 		EventMessageReceived: `{"id":"m1","contact_id":"c1","from":"+77011234567","name":"Asel","channel":"whatsapp","type":"voice","voice":{"media_id":"med_1","mime_type":"audio/ogg","sha256":null,"expires_at":null},"received_at":"2026-10-09T09:30:00+00:00","free_text_until":null}`,
+		EventMessageReaction: `{"message_id":null,"contact_id":"c1","from":"+77011234567","user_id":null,"username":null,"channel":"whatsapp","emoji":"x","action":"added","reacted_at":"2026-10-09T09:30:00+00:00"}`,
+		EventMessageEdited:   `{"id":"m1","contact_id":"c1","from":null,"user_id":null,"username":null,"channel":"instagram","text":"New","edit_count":1,"edited_at":"2026-10-09T09:30:00+00:00"}`,
 		EventMessageStatus:   message,
 		EventMessageRefused:  message,
 		EventChannelUpdated:  `{"channel":"whatsapp","status":"connected","disconnect_reason":null,"sends_to":"whatsapp","account":{"address":"+7 727 355 00 00","name":null,"url":null},"quality":"high","limits":{"new_customers_per_day":2000,"new_customers_last_24h":140,"messages_per_second":80},"rules":{"free_text_window_hours":24,"templates":true,"receipts":["delivered"]},"alerts":[]}`,
@@ -105,6 +107,14 @@ func TestVerifyWebhookTypedEvents(t *testing.T) {
 		switch data := event.Data.(type) {
 		case *InboundMessage:
 			if kind != EventMessageReceived || data.Voice == nil || *data.Voice.MediaID != "med_1" || data.Voice.SHA256 != nil {
+				t.Fatalf("%s: %+v", kind, data)
+			}
+		case *Reaction:
+			if kind != EventMessageReaction || data.MessageID != nil || data.Emoji != "x" || data.Action != "added" || data.From == nil {
+				t.Fatalf("%s: %+v", kind, data)
+			}
+		case *Edit:
+			if kind != EventMessageEdited || data.ID != "m1" || data.Text != "New" || data.EditCount != 1 || data.From != nil {
 				t.Fatalf("%s: %+v", kind, data)
 			}
 		case *Message:

@@ -18,6 +18,8 @@ const DefaultWebhookTolerance = 300 * time.Second
 // Webhook event types.
 const (
 	EventMessageReceived = "message.received"
+	EventMessageReaction = "message.reaction"
+	EventMessageEdited   = "message.edited"
 	EventMessageStatus   = "message.status"
 	EventMessageRefused  = "message.refused"
 	EventChannelUpdated  = "channel.updated"
@@ -64,7 +66,7 @@ type WebhookTest struct {
 }
 
 // WebhookEvent is a verified event. Type says what happened and Data holds its payload, so switch on Data:
-// *InboundMessage for message.received, *Message for message.status and message.refused, *Channel for
+// *InboundMessage for message.received, *Reaction for message.reaction, *Edit for message.edited, *Message for message.status and message.refused, *Channel for
 // channel.updated and *WebhookTest for webhook.test. A type this SDK does not know yet leaves Data as the raw
 // json.RawMessage, so a new event never breaks a receiver. ID is the webhook-id header, the same on every retry, so skip
 // an ID you have handled. Mode is ModeTest or ModeLive, so one address can hear both, and empty on events sent before
@@ -218,6 +220,10 @@ func parseWebhookEvent(payload []byte) (*WebhookEvent, error) {
 	switch envelope.Type {
 	case EventMessageReceived:
 		data = &InboundMessage{}
+	case EventMessageReaction:
+		data = &Reaction{}
+	case EventMessageEdited:
+		data = &Edit{}
 	case EventMessageStatus, EventMessageRefused:
 		data = &Message{}
 	case EventChannelUpdated:

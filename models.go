@@ -216,6 +216,24 @@ type InboundParams struct {
 	Location    *Location
 	ButtonReply *ButtonOption
 	ListReply   *ListRow
+	// ReplyTo marks a text as an answer to an Instagram story.
+	ReplyTo *ReplyTo
+}
+
+// ReactionParams is a made-up customer's reaction to a message. Emoji is left empty to take a reaction back, and
+// Action is "added" or "removed" and "added" when empty.
+type ReactionParams struct {
+	From      string
+	MessageID string
+	Emoji     string
+	Action    string
+}
+
+// EditParams is a made-up customer's edit of a text message they wrote.
+type EditParams struct {
+	From      string
+	MessageID string
+	Text      string
 }
 
 // ListContactsParams filters a contacts list. Zero values mean "not given".
@@ -281,6 +299,47 @@ type InboundMessage struct {
 	ListReply     *ListReply       `json:"list_reply"`
 	ReceivedAt    string           `json:"received_at"`
 	FreeTextUntil *string          `json:"free_text_until"`
+	// ReplyTo is the Instagram story the message answers, nil when it answers none.
+	ReplyTo *ReplyTo `json:"reply_to"`
+	// EditedAt is when the customer last edited the message, nil when they never did. Text then holds the new text.
+	EditedAt *string `json:"edited_at"`
+}
+
+// ReplyTo is what a message answers that is not a message of yours: an Instagram story, with Type "story". URL expires
+// and is nil when Meta sent none, so save what you need from the story when the message arrives.
+type ReplyTo struct {
+	Type string  `json:"type"`
+	ID   string  `json:"id"`
+	URL  *string `json:"url"`
+}
+
+// Reaction is a customer's reaction to a message, from a message.reaction event or a test call. MessageID is nil when
+// the message is not one Airbox has. Emoji is empty when Action is "removed". Channel is "whatsapp", "instagram" or
+// "simulator".
+type Reaction struct {
+	MessageID *string `json:"message_id"`
+	ContactID string  `json:"contact_id"`
+	From      *string `json:"from"`
+	UserID    *string `json:"user_id"`
+	Username  *string `json:"username"`
+	Channel   string  `json:"channel"`
+	Emoji     string  `json:"emoji"`
+	Action    string  `json:"action"`
+	ReactedAt string  `json:"reacted_at"`
+}
+
+// Edit is a customer's edit of a message, from a message.edited event or a test call. ID is the edited message's ID.
+// EditCount counts the edits of it, this one included.
+type Edit struct {
+	ID        string  `json:"id"`
+	ContactID string  `json:"contact_id"`
+	From      *string `json:"from"`
+	UserID    *string `json:"user_id"`
+	Username  *string `json:"username"`
+	Channel   string  `json:"channel"`
+	Text      string  `json:"text"`
+	EditCount int     `json:"edit_count"`
+	EditedAt  string  `json:"edited_at"`
 }
 
 // InboundLocation is a place a customer shared. Name, Address and URL are nil when WhatsApp gives none.
@@ -468,12 +527,14 @@ type ConversationMessage struct {
 	ButtonReply *ButtonReply     `json:"button_reply"`
 	ListReply   *ListReply       `json:"list_reply"`
 
-	From          string  `json:"from"`
-	UserID        *string `json:"user_id"`
-	Username      *string `json:"username"`
-	Name          string  `json:"name"`
-	ReceivedAt    string  `json:"received_at"`
-	FreeTextUntil *string `json:"free_text_until"`
+	From          string   `json:"from"`
+	UserID        *string  `json:"user_id"`
+	Username      *string  `json:"username"`
+	Name          string   `json:"name"`
+	ReceivedAt    string   `json:"received_at"`
+	FreeTextUntil *string  `json:"free_text_until"`
+	ReplyTo       *ReplyTo `json:"reply_to"`
+	EditedAt      *string  `json:"edited_at"`
 
 	To          string          `json:"to"`
 	Status      string          `json:"status"`

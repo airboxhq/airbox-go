@@ -4,7 +4,7 @@ Send WhatsApp and Instagram messages with [Airbox](https://airboxhq.dev) from Go
 
 The [docs](https://airboxhq.dev/docs) cover the API, [this SDK's page](https://airboxhq.dev/docs/sdks/go) shows every call in it with its endpoint, and [llms-full.txt](https://airboxhq.dev/llms-full.txt) gives a coding agent the whole API in one file.
 
-> Version 0.8.0: the whole API, WhatsApp customers who share no number reached by their user ID, and webhook verification with typed events that say test or live and carry their id. Messages, templates, media, contacts and their conversations, consent, channels, test calls and webhooks.
+> Version 0.9.0: the whole API, reactions, edits and Instagram story replies, WhatsApp customers who share no number reached by their user ID, and webhook verification with typed events that say test or live and carry their id. Messages, templates, media, contacts and their conversations, consent, channels, test calls and webhooks.
 
 ## Install
 
@@ -148,6 +148,13 @@ Only a test key may write as a customer. A live key gets the error `test_key_req
 message, err := client.Test.Inbound(ctx, airbox.InboundParams{From: "+77011234567", Text: "Hello!", Name: "Asel"})
 ```
 
+`ReplyTo: &airbox.ReplyTo{Type: "story", ID: "st1"}` on a text makes it an answer to an Instagram story. `client.Test.Reaction` writes a reaction and returns an `*airbox.Reaction`, `client.Test.Edit` writes an edit of a text and returns an `*airbox.Edit`:
+
+```go
+reaction, err := client.Test.Reaction(ctx, airbox.ReactionParams{From: "+77011234567", MessageID: message.ID, Emoji: "👍"})
+edit, err := client.Test.Edit(ctx, airbox.EditParams{From: "+77011234567", MessageID: message.ID, Text: "Hello, world!"})
+```
+
 ## Webhooks
 
 Airbox signs every event it sends to your webhook address. `airbox.VerifyWebhook` checks the signature and the age, then returns the event typed. It needs no API key, so a receiver can use it alone. Pass the raw body exactly as received, never re-encoded JSON.
@@ -187,12 +194,16 @@ A refused event returns a `*airbox.WebhookVerificationError`, so answer 400. A m
 | Type | Data |
 | -- | -- |
 | `message.received` | `*airbox.InboundMessage` |
+| `message.reaction` | `*airbox.Reaction` |
+| `message.edited` | `*airbox.Edit` |
 | `message.status` | `*airbox.Message` |
 | `message.refused` | `*airbox.Message` |
 | `channel.updated` | `*airbox.Channel` |
 | `webhook.test` | `*airbox.WebhookTest` |
 
 `event.ID` is the `webhook-id` header, the same on every retry, so skip an ID you have handled. `event.Mode` is `airbox.ModeTest` for the simulator and the test event, `airbox.ModeLive` for real channels, so one address can hear both. It is empty on events sent before 12 December 2026.
+
+A message on Instagram that answers a story has `ReplyTo` with the story's `ID` and `URL`, and one the customer edited has `EditedAt` and the new text. Both are nil otherwise.
 
 A type this version does not know leaves `Data` as a `json.RawMessage`, so a new event never breaks your receiver. Answer 2xx within 5 seconds. The [webhook docs](https://airboxhq.dev/docs/webhooks) list every field.
 
