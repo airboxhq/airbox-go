@@ -4,7 +4,8 @@ import "encoding/json"
 
 // SendMessageParams is the body of POST /v1/messages: who, on which channel, and one kind of content.
 type SendMessageParams struct {
-	// To is a phone in E.164 for WhatsApp, or the From of the customer's message for Instagram.
+	// To is a phone in E.164 or a WhatsApp UserID such as "KZ.13491208655302741918" for WhatsApp, or the From of the
+	// customer's message for Instagram.
 	To string `json:"to"`
 	// Channel is "whatsapp", "instagram" or "auto".
 	Channel string `json:"channel"`
@@ -204,6 +205,7 @@ type UploadParams struct {
 
 // InboundParams is a made-up customer message. Text is the body. Name, Type and Caption are optional.
 type InboundParams struct {
+	// From is a phone in E.164 or a WhatsApp user ID.
 	From    string
 	Text    string
 	Name    string
@@ -256,11 +258,17 @@ type Consent struct {
 type InboundMessage struct {
 	ID        string `json:"id"`
 	ContactID string `json:"contact_id"`
-	From      string `json:"from"`
-	Name      string `json:"name"`
-	Channel   string `json:"channel"`
-	Type      string `json:"type"`
-	Text      *Text  `json:"text"`
+	// From is empty for a WhatsApp customer whose number Meta does not show: answer them by UserID.
+	From string `json:"from"`
+	// UserID is a WhatsApp customer's user ID from Meta, which To takes in place of a number. Nil on other channels and
+	// when Meta sent none.
+	UserID *string `json:"user_id"`
+	// Username is the customer's WhatsApp username, nil when they have none.
+	Username *string `json:"username"`
+	Name     string  `json:"name"`
+	Channel  string  `json:"channel"`
+	Type     string  `json:"type"`
+	Text     *Text   `json:"text"`
 	// Voice, Audio, Image, Video and Document hold a customer's file, as Type says.
 	Voice    *InboundMedia `json:"voice"`
 	Audio    *InboundMedia `json:"audio"`
@@ -313,8 +321,12 @@ type InboundMedia struct {
 
 // Message is a message you sent, with its status. The content sits under the field Type names.
 type Message struct {
-	ID        string    `json:"id"`
-	To        *string   `json:"to"`
+	ID string  `json:"id"`
+	To *string `json:"to"`
+	// UserID is the customer's WhatsApp user ID from Meta, nil on other channels and when Meta sent none.
+	UserID *string `json:"user_id"`
+	// Username is the customer's WhatsApp username, nil when they have none.
+	Username  *string   `json:"username"`
 	ContactID *string   `json:"contact_id"`
 	Channel   string    `json:"channel"`
 	Type      string    `json:"type"`
@@ -410,9 +422,14 @@ type ChannelWhatsApp struct {
 
 // Contact is a customer of yours, with their channel and consent state.
 type Contact struct {
-	ID          string  `json:"id"`
-	Name        string  `json:"name"`
-	Phone       *string `json:"phone"`
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	// Phone is nil for a customer known only on Instagram or by a WhatsApp UserID.
+	Phone *string `json:"phone"`
+	// UserID is the customer's WhatsApp user ID from Meta, which To takes in place of a number. Nil when Meta sent none.
+	UserID *string `json:"user_id"`
+	// Username is the customer's WhatsApp username, nil when they have none.
+	Username    *string `json:"username"`
 	InstagramID *string `json:"instagram_id"`
 	// Channel is the channel the customer last wrote on: "whatsapp", "instagram" or "simulator".
 	Channel       *string `json:"channel"`
@@ -452,6 +469,8 @@ type ConversationMessage struct {
 	ListReply   *ListReply       `json:"list_reply"`
 
 	From          string  `json:"from"`
+	UserID        *string `json:"user_id"`
+	Username      *string `json:"username"`
 	Name          string  `json:"name"`
 	ReceivedAt    string  `json:"received_at"`
 	FreeTextUntil *string `json:"free_text_until"`

@@ -59,13 +59,13 @@ func checkCommon(t *testing.T, got *seen, method, path string) {
 	if got.auth != "Bearer key_test" {
 		t.Errorf("auth %q", got.auth)
 	}
-	if got.agent != "airbox-go/0.7.0" {
+	if got.agent != "airbox-go/0.8.0" {
 		t.Errorf("agent %q", got.agent)
 	}
 }
 
 func TestVersion(t *testing.T) {
-	if Version != "0.7.0" {
+	if Version != "0.8.0" {
 		t.Fatal(Version)
 	}
 }
@@ -91,6 +91,32 @@ func TestMessagesGet(t *testing.T) {
 	checkCommon(t, got, "GET", "/messages/msg_1")
 	if got.contentType != "" {
 		t.Errorf("content type %q", got.contentType)
+	}
+}
+
+func TestSendToAUserIDAndReadItBack(t *testing.T) {
+	c, got := server(t, 201, "application/json", `{"id":"msg_3"}`)
+	if _, err := c.Messages.SendText(context.Background(), SendTextParams{To: "KZ.13491208655302741918", Body: "Hi"}); err != nil {
+		t.Fatal(err)
+	}
+	if want := `{"to":"KZ.13491208655302741918","channel":"auto","type":"text","text":{"body":"Hi"}}`; string(got.body) != want {
+		t.Errorf("body %s", got.body)
+	}
+
+	var in InboundMessage
+	if err := json.Unmarshal([]byte(`{"id":"i1","contact_id":"c1","from":null,"user_id":"KZ.13491208655302741918","username":null,"name":"Asel","channel":"whatsapp","type":"text"}`), &in); err != nil {
+		t.Fatal(err)
+	}
+	if in.From != "" || in.UserID == nil || *in.UserID != "KZ.13491208655302741918" || in.Username != nil {
+		t.Errorf("%+v", in)
+	}
+
+	var contact Contact
+	if err := json.Unmarshal([]byte(`{"id":"c1","name":"KZ.13491208655302741918","phone":null,"user_id":"KZ.13491208655302741918","username":"asel"}`), &contact); err != nil {
+		t.Fatal(err)
+	}
+	if contact.Phone != nil || *contact.UserID != "KZ.13491208655302741918" || *contact.Username != "asel" {
+		t.Errorf("%+v", contact)
 	}
 }
 

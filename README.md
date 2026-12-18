@@ -4,7 +4,7 @@ Send WhatsApp and Instagram messages with [Airbox](https://airboxhq.dev) from Go
 
 The [docs](https://airboxhq.dev/docs) cover the API, [this SDK's page](https://airboxhq.dev/docs/sdks/go) shows every call in it with its endpoint, and [llms-full.txt](https://airboxhq.dev/llms-full.txt) gives a coding agent the whole API in one file.
 
-> Version 0.7.0: the whole API, and webhook verification with typed events that say test or live and carry their id. Messages, templates, media, contacts and their conversations, consent, channels, test calls and webhooks.
+> Version 0.8.0: the whole API, WhatsApp customers who share no number reached by their user ID, and webhook verification with typed events that say test or live and carry their id. Messages, templates, media, contacts and their conversations, consent, channels, test calls and webhooks.
 
 ## Install
 
@@ -50,6 +50,14 @@ The examples below use `client` and `ctx` from this one.
 ## Messages
 
 An empty `Channel` means `"auto"`: the channel the customer last wrote on. Every send takes an idempotency key as its last argument.
+
+`To` takes a phone in E.164, a WhatsApp user ID such as `KZ.13491208655302741918` or an Instagram id. A WhatsApp customer who shares no number has an empty `From` on their message and a `UserID` to answer by:
+
+```go
+client.Messages.SendText(ctx, airbox.SendTextParams{To: *message.UserID, Body: "Thanks, we got it"})
+```
+
+A user ID that has not written yet gets `recipient_unknown`, and a message that needs a phone, such as an authentication template, gets `phone_required`.
 
 ```go
 client.Messages.SendText(ctx, airbox.SendTextParams{To: "+77011234567", Body: "Hello"})
