@@ -167,7 +167,7 @@ The workspace the key works in and the steps left before it goes live.
 
 ## Account key
 
-An account key, `abx_acct_...`, sets up workspaces and their connect links for your clients. It sends no messages. `airbox.NewAccount` takes it and `airbox.NewClient` refuses it, the other way round for a workspace key. A refused key makes every call return an `*airbox.Error` with the code `invalid_key` and send nothing.
+An account key, `abx_acct_...`, sets up workspaces and their connect links for your clients. It sends no messages. `airbox.NewAccount` takes it and `airbox.NewClient` refuses it, the other way round for a workspace key. A refused key makes every call return an `*airbox.Error` with the API's own code and send nothing: `workspace_key_required` when `NewClient` gets an account key, `account_key_required` when `NewAccount` gets a workspace key, and `unauthenticated` for an empty key.
 
 ```go
 account := airbox.NewAccount(os.Getenv("AIRBOX_ACCOUNT_KEY"))

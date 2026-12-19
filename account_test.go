@@ -111,7 +111,7 @@ func TestWorkspaceClientRefusesAnAccountKey(t *testing.T) {
 	c := NewClient("abx_acct_1", WithBaseURL(srv.URL))
 	_, err := c.Workspace.Get(context.Background())
 	var refusal *Error
-	if !errors.As(err, &refusal) || refusal.Code != "invalid_key" || !strings.Contains(refusal.Message, "Use airbox.NewAccount for an account key") {
+	if !errors.As(err, &refusal) || refusal.Code != "workspace_key_required" || !strings.Contains(refusal.Message, "Use airbox.NewAccount for an account key") {
 		t.Fatal(err)
 	}
 	if called {
@@ -207,14 +207,15 @@ func TestNewAccountRefusesWorkspaceKeysAndAMissingKey(t *testing.T) {
 	t.Cleanup(srv.Close)
 
 	for key, want := range map[string]string{
-		"abx_live_1": "Use airbox.NewClient for a workspace key",
-		"abx_test_1": "Use airbox.NewClient for a workspace key",
-		"":           "An account key is required",
+		"abx_live_1": "account_key_required|Use airbox.NewClient for a workspace key",
+		"abx_test_1": "account_key_required|Use airbox.NewClient for a workspace key",
+		"":           "unauthenticated|An account key is required",
 	} {
+		code, text, _ := strings.Cut(want, "|")
 		a := NewAccount(key, WithBaseURL(srv.URL))
 		_, err := a.Get(context.Background())
 		var refusal *Error
-		if !errors.As(err, &refusal) || refusal.Code != "invalid_key" || !strings.Contains(refusal.Message, want) {
+		if !errors.As(err, &refusal) || refusal.Code != code || !strings.Contains(refusal.Message, text) {
 			t.Errorf("%q: %v", key, err)
 		}
 		if err := a.ConnectLink.Revoke(context.Background(), "w1"); err == nil {

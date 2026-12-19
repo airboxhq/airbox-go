@@ -75,11 +75,11 @@ func WithHTTPClient(httpClient *http.Client) ClientOption {
 
 // NewClient makes a client for your API key. A test key sends to the simulator, a live key to your connected channels.
 // An account key, abx_acct_..., is for NewAccount: every call of a client made with one answers an *Error with the
-// code "invalid_key" and sends nothing.
+// code "workspace_key_required" and sends nothing.
 func NewClient(apiKey string, options ...ClientOption) *Client {
 	c := newClient(apiKey, options)
 	if strings.HasPrefix(apiKey, "abx_acct_") {
-		c.keyErr = &Error{Code: "invalid_key", Message: "This is an account key. Use airbox.NewAccount for an account key."}
+		c.keyErr = &Error{Code: "workspace_key_required", Message: "This is an account key. Use airbox.NewAccount for an account key."}
 	}
 
 	return c

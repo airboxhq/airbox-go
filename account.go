@@ -20,14 +20,14 @@ type Account struct {
 
 // NewAccount makes a client for your account key. It takes the same options as NewClient.
 // A workspace key, abx_live_ or abx_test_, and an empty key are refused: every call answers an *Error with the code
-// "invalid_key" and sends nothing. Read the key from AIRBOX_ACCOUNT_KEY, as in os.Getenv("AIRBOX_ACCOUNT_KEY").
+// "unauthenticated" for an empty key or "account_key_required" for a workspace key, and sends nothing. Read the key from AIRBOX_ACCOUNT_KEY, as in os.Getenv("AIRBOX_ACCOUNT_KEY").
 func NewAccount(apiKey string, options ...ClientOption) *Account {
 	c := newClient(apiKey, options)
 	switch {
 	case apiKey == "":
-		c.keyErr = &Error{Code: "invalid_key", Message: "An account key is required."}
+		c.keyErr = &Error{Code: "unauthenticated", Message: "An account key is required."}
 	case strings.HasPrefix(apiKey, "abx_live_"), strings.HasPrefix(apiKey, "abx_test_"):
-		c.keyErr = &Error{Code: "invalid_key", Message: "This is a workspace key. Use airbox.NewClient for a workspace key."}
+		c.keyErr = &Error{Code: "account_key_required", Message: "This is a workspace key. Use airbox.NewClient for a workspace key."}
 	}
 
 	return &Account{
