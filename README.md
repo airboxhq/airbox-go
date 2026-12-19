@@ -4,7 +4,7 @@ Send WhatsApp and Instagram messages with [Airbox](https://airboxhq.dev) from Go
 
 The [docs](https://airboxhq.dev/docs) cover the API, [this SDK's page](https://airboxhq.dev/docs/sdks/go) shows every call in it with its endpoint, and [llms-full.txt](https://airboxhq.dev/llms-full.txt) gives a coding agent the whole API in one file.
 
-> Version 0.9.0: the whole API, reactions, edits and Instagram story replies, WhatsApp customers who share no number reached by their user ID, and webhook verification with typed events that say test or live and carry their id. Messages, templates, media, contacts and their conversations, consent, channels, test calls and webhooks.
+> Version 0.10.0: the whole API, connect links, the workspace and its go-live steps, the account key for setting up workspaces, reactions, edits and Instagram story replies, WhatsApp customers who share no number reached by their user ID, and webhook verification with typed events that say test or live and carry their id. Messages, templates, media, contacts and their conversations, consent, channels, test calls and webhooks.
 
 ## Install
 
@@ -140,6 +140,54 @@ consent, err = client.Contacts.WithdrawConsent(ctx, "+77011234567")
 channels, err := client.Channels.List(ctx)
 ```
 
+## Connect link
+
+```go
+link, err := client.ConnectLink.Create(ctx, airbox.ConnectLinkParams{
+	Language: "en",
+	Phone:    &airbox.ConnectLinkPhone{DisplayName: "Smile Clinic", Category: "HEALTH", Description: "Dental clinic in Almaty"},
+	Business: &airbox.ConnectLinkBusiness{Name: "Smile Clinic LLP", Email: "hello@smile.kz", Website: "https://smile.kz", Country: "KZ"},
+}, airbox.WithIdempotencyKey("client-1042"))
+fmt.Println(link.URL, link.ExpiresAt, link.ConnectedChannels)
+
+open, err := client.ConnectLink.Get(ctx)
+err = client.ConnectLink.Revoke(ctx)
+```
+
+Send the `URL` to your client. They connect WhatsApp and Instagram on that page, and `channel.updated` tells you when a channel connects. The link works for 7 days and replaces the open one. It needs a live key. `Get` returns the error `not_found` when no link is open, and `Revoke` returns only an error. The same idempotency key within 24 hours returns the first link. Meta takes `Phone.DisplayName`, `Phone.Category` and `Phone.Description` together, so send all three or none.
+
+## Workspace
+
+```go
+current, err := client.Workspace.Get(ctx)
+fmt.Println(current.Workspace.Name, current.Live, current.ToGoLive)
+```
+
+The workspace the key works in and the steps left before it goes live.
+
+## Account key
+
+An account key, `abx_acct_...`, sets up workspaces and their connect links for your clients. It sends no messages. `airbox.NewAccount` takes it and `airbox.NewClient` refuses it, the other way round for a workspace key. A refused key makes every call return an `*airbox.Error` with the code `invalid_key` and send nothing.
+
+```go
+account := airbox.NewAccount(os.Getenv("AIRBOX_ACCOUNT_KEY"))
+
+info, err := account.Get(ctx)
+workspaces, err := account.Workspaces.List(ctx)
+detail, err := account.Workspaces.Get(ctx, workspaces[0].ID)
+
+created, err := account.Workspaces.Create(ctx, "Smile Clinic", airbox.WithIdempotencyKey("client-1042"))
+if created.Keys != nil {
+	fmt.Println(created.Keys.Live.Key, created.Keys.Test.Key)
+}
+
+link, err := account.ConnectLink.Create(ctx, created.ID, airbox.ConnectLinkParams{Language: "en"}, airbox.WithIdempotencyKey("client-1042"))
+_, err = account.ConnectLink.Get(ctx, created.ID)
+err = account.ConnectLink.Revoke(ctx, created.ID)
+```
+
+`Keys` holds the workspace's live and test keys, shown this once. A retry with the same idempotency key and name makes no second workspace and returns it with `Keys` nil, so keep the keys from the first answer. The connect link takes the same params and returns the same `*airbox.ConnectLink` as the workspace client, with no live key needed first. `NewAccount` takes the same options as `NewClient`.
+
 ## Test
 
 Only a test key may write as a customer. A live key gets the error `test_key_required`.
@@ -223,6 +271,8 @@ if errors.As(err, &refusal) {
 	fmt.Println(refusal.Code, refusal.RequestID)
 }
 ```
+
+A workspace key on an account call returns `account_key_required`, and an account key on a workspace call `workspace_key_required`.
 
 ## License
 

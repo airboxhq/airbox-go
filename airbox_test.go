@@ -19,6 +19,13 @@ type seen struct {
 
 func server(t *testing.T, status int, contentType, answer string) (*Client, *seen) {
 	t.Helper()
+	baseURL, got := serve(t, status, contentType, answer)
+
+	return NewClient("key_test", WithBaseURL(baseURL+"/")), got
+}
+
+func serve(t *testing.T, status int, contentType, answer string) (string, *seen) {
+	t.Helper()
 	got := &seen{}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		got.method, got.path, got.rawPath, got.rawQuery = r.Method, r.URL.Path, r.URL.EscapedPath(), r.URL.RawQuery
@@ -38,7 +45,7 @@ func server(t *testing.T, status int, contentType, answer string) (*Client, *see
 	}))
 	t.Cleanup(srv.Close)
 
-	return NewClient("key_test", WithBaseURL(srv.URL+"/")), got
+	return srv.URL, got
 }
 
 func jsonBody(t *testing.T, got *seen) map[string]any {
@@ -59,13 +66,13 @@ func checkCommon(t *testing.T, got *seen, method, path string) {
 	if got.auth != "Bearer key_test" {
 		t.Errorf("auth %q", got.auth)
 	}
-	if got.agent != "airbox-go/0.9.0" {
+	if got.agent != "airbox-go/0.10.0" {
 		t.Errorf("agent %q", got.agent)
 	}
 }
 
 func TestVersion(t *testing.T) {
-	if Version != "0.9.0" {
+	if Version != "0.10.0" {
 		t.Fatal(Version)
 	}
 }

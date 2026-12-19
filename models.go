@@ -551,3 +551,137 @@ type ConversationPage struct {
 	Data    []ConversationMessage `json:"data"`
 	HasMore bool                  `json:"has_more"`
 }
+
+// ConnectLinkParams is the body of POST /v1/connect_link. Fields left empty are not sent.
+type ConnectLinkParams struct {
+	// Language is the language of the link's page, "ru" or "en". The workspace owner's language when left out.
+	Language string `json:"language,omitempty"`
+	// Phone fills in Meta's signup for the new number.
+	Phone *ConnectLinkPhone `json:"phone,omitempty"`
+	// Business fills in the client's business portfolio at Meta.
+	Business *ConnectLinkBusiness `json:"business,omitempty"`
+}
+
+// ConnectLinkPhone is the profile of the new number. Meta takes DisplayName, Category and Description together, so send all three or none.
+type ConnectLinkPhone struct {
+	// DisplayName is the number's name in WhatsApp, up to 75 characters.
+	DisplayName string `json:"display_name,omitempty"`
+	// Category is APPAREL, AUTO, BEAUTY, EDU, ENTERTAIN, EVENT_PLAN, FINANCE, GOVT, GROCERY, HEALTH, HOTEL, NONPROFIT, OTHER, PROF_SERVICES, RESTAURANT, RETAIL or TRAVEL. Needed with DisplayName.
+	Category string `json:"category,omitempty"`
+	// Description is what the business does, up to 512 characters. Needed with DisplayName.
+	Description string `json:"description,omitempty"`
+}
+
+// ConnectLinkBusiness is the client's business portfolio at Meta, or the details to make one.
+type ConnectLinkBusiness struct {
+	// ID is the id of an existing portfolio, 6 to 20 digits. With it, the other fields are left out.
+	ID string `json:"id,omitempty"`
+	// Name is the name of the portfolio made for a new client, up to 75 characters. Needed with Email and Website, unless ID is given.
+	Name  string `json:"name,omitempty"`
+	Email string `json:"email,omitempty"`
+	// Website is an http or https link of up to 256 characters.
+	Website string `json:"website,omitempty"`
+	// Country is KZ, RU, UZ, KG, TJ, TM, AZ, AM, GE, BY, UA, MD, TR, AE, DE, GB or US, or "auto" to take it from Phone. KZ when neither is given.
+	Country string `json:"country,omitempty"`
+	// Phone is the business's phone in E.164, up to 32 characters.
+	Phone string `json:"phone,omitempty"`
+}
+
+// ConnectLink is the page where a client connects WhatsApp and Instagram.
+type ConnectLink struct {
+	// URL is the address to send the client. It works until ExpiresAt.
+	URL string `json:"url"`
+	// ExpiresAt is when the link stops working, 7 days after it was made.
+	ExpiresAt string `json:"expires_at"`
+	// ConnectedChannels are the channels the client connected through the link, "whatsapp" and "instagram". Empty until one connects.
+	ConnectedChannels []string `json:"connected_channels"`
+	CreatedAt         string   `json:"created_at"`
+}
+
+// GoLiveStep is one step to going live.
+type GoLiveStep struct {
+	// Step is "claim", "webhook", "live_key", "channel", "first_message" or "payment".
+	Step string `json:"step"`
+	// By says who takes the step: "agent" at Endpoint, "person" at URL.
+	By          string `json:"by"`
+	Done        bool   `json:"done"`
+	Title       string `json:"title"`
+	Description string `json:"description"`
+	// Page is the name of the page at URL. A person's step only.
+	Page string `json:"page"`
+	// URL is the page where the person does it. A person's step only.
+	URL *string `json:"url"`
+	// Endpoint is what the agent calls for it. An agent's step only.
+	Endpoint *string `json:"endpoint"`
+}
+
+// WorkspaceRef names a workspace.
+type WorkspaceRef struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// CurrentWorkspace is the workspace a key works in and what is left before it goes live, from GET /v1/workspace.
+type CurrentWorkspace struct {
+	Workspace WorkspaceRef `json:"workspace"`
+	// ClaimBy is when the workspace goes unless a person claims it. Nil once claimed and for any other workspace.
+	ClaimBy  *string      `json:"claim_by"`
+	Live     bool         `json:"live"`
+	ToGoLive []GoLiveStep `json:"to_go_live"`
+}
+
+// WorkspaceState is a workspace of the account with what is left before it goes live.
+type WorkspaceState struct {
+	ID       string       `json:"id"`
+	Name     string       `json:"name"`
+	Live     bool         `json:"live"`
+	ToGoLive []GoLiveStep `json:"to_go_live"`
+}
+
+// WorkspaceDetail is one workspace with its channels, as GET /v1/channels lists them for a live key.
+type WorkspaceDetail struct {
+	WorkspaceState
+	Channels []Channel `json:"channels"`
+}
+
+// NewWorkspaceKey is a key of a new workspace.
+type NewWorkspaceKey struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	// Mode is "live" or "test".
+	Mode string `json:"mode"`
+	// Key is the key itself, shown this once.
+	Key       string `json:"key"`
+	CreatedAt string `json:"created_at"`
+}
+
+// WorkspaceKeys are the first keys of a new workspace.
+type WorkspaceKeys struct {
+	Live NewWorkspaceKey `json:"live"`
+	Test NewWorkspaceKey `json:"test"`
+}
+
+// CreatedWorkspace is a workspace just made.
+type CreatedWorkspace struct {
+	WorkspaceState
+	// Keys are the workspace's live and test keys, shown this once. Nil when an idempotency key replays the call.
+	Keys *WorkspaceKeys `json:"keys"`
+}
+
+// AccountInfo is the account an account key belongs to.
+type AccountInfo struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	CreatedAt string `json:"created_at"`
+	// Workspaces is how many workspaces the account runs on the API plan.
+	Workspaces int `json:"workspaces"`
+	// Webhook is the one webhook address the account's workspaces share.
+	Webhook AccountWebhook `json:"webhook"`
+}
+
+// AccountWebhook is the webhook address the account's workspaces share.
+type AccountWebhook struct {
+	// URL is nil until one is set.
+	URL    *string  `json:"url"`
+	Events []string `json:"events"`
+}

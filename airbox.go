@@ -30,13 +30,15 @@ import (
 const DefaultBaseURL = "https://api.airboxhq.dev/v1"
 
 // Version is the SDK's version, sent in the user agent.
-const Version = "0.9.0"
+const Version = "0.10.0"
 
 // Client is the Airbox API client. Make it with NewClient, then call its resources: client.Messages.Send(...).
 type Client struct {
 	apiKey  string
 	baseURL string
 	http    *http.Client
+	// keyErr is set when the key is the wrong kind for this client, and every call answers it.
+	keyErr error
 
 	// Messages sends a message, or reads one back with its status.
 	Messages *MessagesService
@@ -48,6 +50,10 @@ type Client struct {
 	Contacts *ContactsService
 	// Channels lists your channels with their status, limits and rules.
 	Channels *ChannelsService
+	// ConnectLink makes, reads and closes the page where a client connects WhatsApp and Instagram. A live key only.
+	ConnectLink *ConnectLinkService
+	// Workspace reads the workspace the key works in and what is left before it goes live.
+	Workspace *WorkspaceService
 	// Test writes to your workspace as a customer. Only a test key may call it.
 	Test *TestService
 	// Webhooks verifies the events Airbox sends to your webhook address. It needs no API key.
@@ -68,7 +74,18 @@ func WithHTTPClient(httpClient *http.Client) ClientOption {
 }
 
 // NewClient makes a client for your API key. A test key sends to the simulator, a live key to your connected channels.
+// An account key, abx_acct_..., is for NewAccount: every call of a client made with one answers an *Error with the
+// code "invalid_key" and sends nothing.
 func NewClient(apiKey string, options ...ClientOption) *Client {
+	c := newClient(apiKey, options)
+	if strings.HasPrefix(apiKey, "abx_acct_") {
+		c.keyErr = &Error{Code: "invalid_key", Message: "This is an account key. Use airbox.NewAccount for an account key."}
+	}
+
+	return c
+}
+
+func newClient(apiKey string, options []ClientOption) *Client {
 	baseURL := os.Getenv("AIRBOX_BASE_URL")
 	if baseURL == "" {
 		baseURL = DefaultBaseURL
@@ -83,6 +100,8 @@ func NewClient(apiKey string, options ...ClientOption) *Client {
 	c.Media = &MediaService{client: c}
 	c.Contacts = &ContactsService{client: c}
 	c.Channels = &ChannelsService{client: c}
+	c.ConnectLink = &ConnectLinkService{client: c}
+	c.Workspace = &WorkspaceService{client: c}
 	c.Test = &TestService{client: c}
 	c.Webhooks = &WebhooksService{client: c}
 
@@ -121,6 +140,10 @@ func WithIdempotencyKey(key string) RequestOption {
 // call sends one request and returns the body of a success. A refusal becomes an *Error.
 // contentType is empty when there is no body, accept is "application/json" unless a file is expected.
 func (c *Client) call(ctx context.Context, method, path, contentType, accept string, payload io.Reader, options ...RequestOption) ([]byte, error) {
+	if c.keyErr != nil {
+		return nil, c.keyErr
+	}
+
 	request, err := http.NewRequestWithContext(ctx, method, c.baseURL+path, payload)
 	if err != nil {
 		return nil, err
@@ -512,6 +535,65 @@ func (s *ChannelsService) List(ctx context.Context) ([]Channel, error) {
 	}
 
 	return answer.Data, nil
+}
+
+// ConnectLinkService makes, reads and closes the connect link of the workspace.
+type ConnectLinkService struct {
+	client *Client
+}
+
+// Create makes the link for a client to connect WhatsApp and Instagram, and replaces the open one. A live key only.
+// The same idempotency key within 24 hours returns the first link.
+func (s *ConnectLinkService) Create(ctx context.Context, params ConnectLinkParams, options ...RequestOption) (*ConnectLink, error) {
+	return createConnectLink(ctx, s.client, "/connect_link", params, options)
+}
+
+// Get reads the open link with the channels already connected through it. It is a "not_found" error when none is open.
+func (s *ConnectLinkService) Get(ctx context.Context) (*ConnectLink, error) {
+	return getConnectLink(ctx, s.client, "/connect_link")
+}
+
+// Revoke closes the open link. Channels already connected stay. Asking again changes nothing.
+func (s *ConnectLinkService) Revoke(ctx context.Context) error {
+	_, err := s.client.call(ctx, http.MethodDelete, "/connect_link", "", "application/json", nil)
+
+	return err
+}
+
+func createConnectLink(ctx context.Context, c *Client, path string, params ConnectLinkParams, options []RequestOption) (*ConnectLink, error) {
+	link := &ConnectLink{}
+	if err := c.doInto(ctx, http.MethodPost, path, params, link, options...); err != nil {
+		return nil, err
+	}
+
+	return link, nil
+}
+
+func getConnectLink(ctx context.Context, c *Client, path string) (*ConnectLink, error) {
+	link := &ConnectLink{}
+	if err := c.doInto(ctx, http.MethodGet, path, nil, link); err != nil {
+		return nil, err
+	}
+
+	return link, nil
+}
+
+// WorkspaceService reads the workspace the key works in.
+type WorkspaceService struct {
+	client *Client
+}
+
+// Get reads the workspace and the steps left before it goes live.
+func (s *WorkspaceService) Get(ctx context.Context) (*CurrentWorkspace, error) {
+	current := &CurrentWorkspace{}
+	if err := s.client.doInto(ctx, http.MethodGet, "/workspace", nil, current); err != nil {
+		return nil, err
+	}
+	if current.ToGoLive == nil {
+		current.ToGoLive = []GoLiveStep{}
+	}
+
+	return current, nil
 }
 
 // TestService writes to your workspace as a made-up customer.
