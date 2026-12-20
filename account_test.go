@@ -23,7 +23,7 @@ func checkAccount(t *testing.T, got *seen, method, rawPath string) {
 	if got.method != method || got.rawPath != rawPath {
 		t.Errorf("request %s %s, want %s %s", got.method, got.rawPath, method, rawPath)
 	}
-	if got.auth != "Bearer abx_acct_1" || got.agent != "airbox-go/0.10.0" || got.accept != "application/json" {
+	if got.auth != "Bearer abx_acct_1" || got.agent != "airbox-go/0.11.0" || got.accept != "application/json" {
 		t.Errorf("headers %+v", got)
 	}
 }
@@ -126,8 +126,19 @@ func TestAccountGet(t *testing.T) {
 		t.Fatal(err)
 	}
 	checkAccount(t, got, "GET", "/account")
-	if info.ID != "a1" || info.Name != "Zerno" || info.Workspaces != 2 || info.Webhook.URL != nil || info.Webhook.Events[0] != "message.received" {
+	if info.ID != "a1" || info.Name != "Zerno" || info.Workspaces != 2 || info.Webhook.URL != nil || info.Webhook.Events[0] != "message.received" || info.Balance != nil {
 		t.Errorf("%+v", info)
+	}
+}
+
+func TestAccountGetReadsTheBalanceWhenThereIsOne(t *testing.T) {
+	a, _ := account(t, 200, `{"id":"a1","name":"Zerno","created_at":"2026-10-09T09:30:00+00:00","workspaces":2,"webhook":{"url":null,"events":[]},"balance":{"amount":1250000,"currency":"KZT"}}`)
+	info, err := a.Get(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Balance == nil || info.Balance.Amount != 1250000 || info.Balance.Currency != "KZT" {
+		t.Errorf("%+v", info.Balance)
 	}
 }
 

@@ -677,6 +677,16 @@ type AccountInfo struct {
 	Workspaces int `json:"workspaces"`
 	// Webhook is the one webhook address the account's workspaces share.
 	Webhook AccountWebhook `json:"webhook"`
+	// Balance is the account's wallet balance. Nil while the wallet is off.
+	Balance *AccountBalance `json:"balance,omitempty"`
+}
+
+// AccountBalance is the wallet balance of an account.
+type AccountBalance struct {
+	// Amount is in the currency's minor units.
+	Amount int64 `json:"amount"`
+	// Currency is the ISO code, such as "KZT".
+	Currency string `json:"currency"`
 }
 
 // AccountWebhook is the webhook address the account's workspaces share.

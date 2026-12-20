@@ -4,7 +4,7 @@ Send WhatsApp and Instagram messages with [Airbox](https://airboxhq.dev) from Go
 
 The [docs](https://airboxhq.dev/docs) cover the API, [this SDK's page](https://airboxhq.dev/docs/sdks/go) shows every call in it with its endpoint, and [llms-full.txt](https://airboxhq.dev/llms-full.txt) gives a coding agent the whole API in one file.
 
-> Version 0.10.0: the whole API, connect links, the workspace and its go-live steps, the account key for setting up workspaces, reactions, edits and Instagram story replies, WhatsApp customers who share no number reached by their user ID, and webhook verification with typed events that say test or live and carry their id. Messages, templates, media, contacts and their conversations, consent, channels, test calls and webhooks.
+> Version 0.11.0: the whole API, the account's wallet balance, connect links, the workspace and its go-live steps, the account key for setting up workspaces, reactions, edits and Instagram story replies, WhatsApp customers who share no number reached by their user ID, and webhook verification with typed events that say test or live and carry their id. Messages, templates, media, contacts and their conversations, consent, channels, test calls and webhooks.
 
 ## Install
 
@@ -187,6 +187,8 @@ err = account.ConnectLink.Revoke(ctx, created.ID)
 ```
 
 `Keys` holds the workspace's live and test keys, shown this once. A retry with the same idempotency key and name makes no second workspace and returns it with `Keys` nil, so keep the keys from the first answer. The connect link takes the same params and returns the same `*airbox.ConnectLink` as the workspace client, with no live key needed first. `NewAccount` takes the same options as `NewClient`.
+
+`info.Balance` is the wallet balance, `Amount` in the currency's minor units and `Currency` such as `"KZT"`. It is nil while the wallet is off.
 
 ## Test
 
