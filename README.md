@@ -276,6 +276,18 @@ if errors.As(err, &refusal) {
 
 A workspace key on an account call returns `account_key_required`, and an account key on a workspace call `workspace_key_required`.
 
+## Docs
+
+- [Quickstart](https://airboxhq.dev/docs/quickstart): a first message in minutes.
+- [Test mode](https://airboxhq.dev/docs/test-mode): try everything with a test key, no customer needed.
+- [This SDK's page](https://airboxhq.dev/docs/sdks/go): every Go call with its endpoint.
+- [Sending](https://airboxhq.dev/docs/sending), [templates](https://airboxhq.dev/docs/templates) and [media](https://airboxhq.dev/docs/media).
+- [Webhooks](https://airboxhq.dev/docs/webhooks): events, signatures and retries.
+- [Connecting a client](https://airboxhq.dev/docs/connecting): connect links and the account key for your clients' workspaces.
+- [Workspaces](https://airboxhq.dev/docs/workspaces) and [going live](https://airboxhq.dev/docs/going-live).
+- [Errors and retries](https://airboxhq.dev/docs/errors-retries).
+- [The whole API in one file](https://airboxhq.dev/llms-full.txt) for a coding agent.
+
 ## License
 
 MIT
