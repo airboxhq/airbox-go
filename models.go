@@ -453,6 +453,22 @@ type ChannelHealth struct {
 	Reasons    []ChannelHealthReason `json:"reasons"`
 	NameStatus *string               `json:"name_status"`
 	CheckedAt  *string               `json:"checked_at"`
+	// FreeReplies is the month's free replies, nil until Meta has sent the month's figures.
+	FreeReplies *ChannelFreeReplies `json:"free_replies"`
+}
+
+// ChannelFreeReplies are a WhatsApp number's free replies for the month, as Meta counted them.
+type ChannelFreeReplies struct {
+	// Used is the replies the number has sent this month, as Meta counted them at AsOf.
+	Used int `json:"used"`
+	// Limit is the replies a month Meta lets through free for each number.
+	Limit int `json:"limit"`
+	// Month is the month counted, YYYY-MM.
+	Month string `json:"month"`
+	// RunsOutOn is the day (YYYY-MM-DD) the free replies run out at the pace of the last 7 full days, nil when they last the month, are gone already or there is no pace to go by.
+	RunsOutOn *string `json:"runs_out_on"`
+	// AsOf is when Meta's figures were last fetched. Replies since then are not counted.
+	AsOf *string `json:"as_of"`
 }
 
 // ChannelHealthReason is one reason a number sends with limits or not at all.
@@ -461,7 +477,7 @@ type ChannelHealthReason struct {
 	Part string `json:"part"`
 	// Status is limited or blocked.
 	Status string `json:"status"`
-	// Cause is payment_failed or display_name_not_approved when Airbox knows it, nil otherwise. More may come.
+	// Cause is payment_failed, display_name_not_approved or business_not_verified when Airbox knows it, nil otherwise. More may come.
 	Cause *string `json:"cause"`
 }
 

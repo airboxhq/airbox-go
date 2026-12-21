@@ -23,7 +23,7 @@ func checkAccount(t *testing.T, got *seen, method, rawPath string) {
 	if got.method != method || got.rawPath != rawPath {
 		t.Errorf("request %s %s, want %s %s", got.method, got.rawPath, method, rawPath)
 	}
-	if got.auth != "Bearer abx_acct_1" || got.agent != "airbox-go/0.11.0" || got.accept != "application/json" {
+	if got.auth != "Bearer abx_acct_1" || got.agent != "airbox-go/0.12.0" || got.accept != "application/json" {
 		t.Errorf("headers %+v", got)
 	}
 }

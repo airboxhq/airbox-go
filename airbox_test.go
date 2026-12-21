@@ -66,13 +66,13 @@ func checkCommon(t *testing.T, got *seen, method, path string) {
 	if got.auth != "Bearer key_test" {
 		t.Errorf("auth %q", got.auth)
 	}
-	if got.agent != "airbox-go/0.11.0" {
+	if got.agent != "airbox-go/0.12.0" {
 		t.Errorf("agent %q", got.agent)
 	}
 }
 
 func TestVersion(t *testing.T) {
-	if Version != "0.11.0" {
+	if Version != "0.12.0" {
 		t.Fatal(Version)
 	}
 }
@@ -432,7 +432,7 @@ func TestContactsListMessages(t *testing.T) {
 }
 
 func TestChannelsList(t *testing.T) {
-	c, got := server(t, 200, "application/json", `{"data":[{"channel":"whatsapp","status":"connected","disconnect_reason":null,"sends_to":"customers","account":{"address":"+77010000000","name":null,"url":null},"quality":"green","limits":{"new_customers_per_day":250,"new_customers_last_24h":12,"messages_per_second":80},"health":{"status":"blocked","reasons":[{"part":"account","status":"blocked","cause":"payment_failed"},{"part":"business","status":"limited","cause":null}],"name_status":"approved","checked_at":"2026-12-08T10:00:00+05:00"},"rules":{"free_text_window_hours":24,"templates":true,"receipts":["sent","read"]},"alerts":[],"whatsapp":{"shared_with_phone_app":true},"new_key":1},{"channel":"instagram","status":"disconnected","disconnect_reason":"access_revoked","sends_to":"x","account":null,"quality":null}]}`)
+	c, got := server(t, 200, "application/json", `{"data":[{"channel":"whatsapp","status":"connected","disconnect_reason":null,"sends_to":"customers","account":{"address":"+77010000000","name":null,"url":null},"quality":"green","limits":{"new_customers_per_day":250,"new_customers_last_24h":12,"messages_per_second":80},"health":{"status":"blocked","reasons":[{"part":"account","status":"blocked","cause":"payment_failed"},{"part":"business","status":"limited","cause":null}],"name_status":"approved","checked_at":"2026-12-08T10:00:00+05:00","free_replies":{"used":812,"limit":1000,"month":"2026-12","runs_out_on":"2026-12-27","as_of":"2026-12-21T08:00:00+05:00"}},"rules":{"free_text_window_hours":24,"templates":true,"receipts":["sent","read"]},"alerts":[],"whatsapp":{"shared_with_phone_app":true},"new_key":1},{"channel":"instagram","status":"disconnected","disconnect_reason":"access_revoked","sends_to":"x","account":null,"quality":null}]}`)
 	channels, err := c.Channels.List(context.Background())
 	if err != nil {
 		t.Fatal(err)
@@ -451,6 +451,10 @@ func TestChannelsList(t *testing.T) {
 	if *w.Limits.NewCustomersLast24h != 12 || *h.Status != "blocked" || len(h.Reasons) != 2 || h.Reasons[0].Part != "account" ||
 		*h.Reasons[0].Cause != "payment_failed" || h.Reasons[1].Status != "limited" || h.Reasons[1].Cause != nil || *h.NameStatus != "approved" {
 		t.Errorf("%+v", h)
+	}
+	fr := h.FreeReplies
+	if fr == nil || fr.Used != 812 || fr.Limit != 1000 || fr.Month != "2026-12" || *fr.RunsOutOn != "2026-12-27" || *fr.AsOf != "2026-12-21T08:00:00+05:00" {
+		t.Errorf("%+v", fr)
 	}
 	if w.DisconnectReason != nil || *channels[1].DisconnectReason != "access_revoked" {
 		t.Errorf("%v %v", w.DisconnectReason, channels[1].DisconnectReason)
@@ -614,5 +618,16 @@ func TestTestEdit(t *testing.T) {
 	}
 	if edit.ID != "m1" || edit.Text != "New" || edit.EditCount != 2 || edit.EditedAt == "" {
 		t.Errorf("%+v", edit)
+	}
+}
+
+func TestChannelsListHealthWithoutFreeRepliesAndWithAnUnverifiedBusiness(t *testing.T) {
+	c, _ := server(t, 200, "application/json", `{"data":[{"channel":"whatsapp","status":"connected","health":{"status":"limited","reasons":[{"part":"business","status":"limited","cause":"business_not_verified"}],"name_status":"approved","checked_at":"2026-12-08T10:00:00+05:00","free_replies":null}},{"channel":"whatsapp","status":"connected","health":{"status":"available","reasons":[],"name_status":null,"checked_at":null}}]}`)
+	channels, err := c.Channels.List(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if channels[0].Health.FreeReplies != nil || channels[1].Health.FreeReplies != nil || *channels[0].Health.Reasons[0].Cause != "business_not_verified" {
+		t.Errorf("%+v %+v", channels[0].Health, channels[1].Health)
 	}
 }

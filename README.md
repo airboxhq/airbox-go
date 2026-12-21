@@ -4,7 +4,7 @@ Send WhatsApp and Instagram messages with [Airbox](https://airboxhq.dev) from Go
 
 The [docs](https://airboxhq.dev/docs) cover the API, [this SDK's page](https://airboxhq.dev/docs/sdks/go) shows every call in it with its endpoint, and [llms-full.txt](https://airboxhq.dev/llms-full.txt) gives a coding agent the whole API in one file.
 
-> Version 0.11.0: the whole API, the account's wallet balance, connect links, the workspace and its go-live steps, the account key for setting up workspaces, reactions, edits and Instagram story replies, WhatsApp customers who share no number reached by their user ID, and webhook verification with typed events that say test or live and carry their id. Messages, templates, media, contacts and their conversations, consent, channels, test calls and webhooks.
+> Version 0.12.0: the whole API, the account's wallet balance, connect links, the workspace and its go-live steps, the account key for setting up workspaces, reactions, edits and Instagram story replies, WhatsApp customers who share no number reached by their user ID, and webhook verification with typed events that say test or live and carry their id. Messages, templates, media, contacts and their conversations, consent, channels, test calls and webhooks.
 
 ## Install
 
@@ -135,6 +135,8 @@ consent, err = client.Contacts.WithdrawConsent(ctx, "+77011234567")
 ```
 
 ## Channels
+
+On a WhatsApp number, `Health.FreeReplies` holds the month's free replies: `Used`, `Limit`, `Month`, `RunsOutOn` and `AsOf`. It is nil until Meta has sent the month's figures.
 
 ```go
 channels, err := client.Channels.List(ctx)
