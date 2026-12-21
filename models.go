@@ -281,7 +281,7 @@ type InboundMessage struct {
 	// UserID is a WhatsApp customer's user ID from Meta, which To takes in place of a number. Nil on other channels and
 	// when Meta sent none.
 	UserID *string `json:"user_id"`
-	// Username is the customer's WhatsApp username, nil when they have none.
+	// Username is the customer's username without the @, nil when they have none.
 	Username *string `json:"username"`
 	Name     string  `json:"name"`
 	Channel  string  `json:"channel"`
@@ -384,7 +384,7 @@ type Message struct {
 	To *string `json:"to"`
 	// UserID is the customer's WhatsApp user ID from Meta, nil on other channels and when Meta sent none.
 	UserID *string `json:"user_id"`
-	// Username is the customer's WhatsApp username, nil when they have none.
+	// Username is the customer's username without the @, nil when they have none.
 	Username  *string   `json:"username"`
 	ContactID *string   `json:"contact_id"`
 	Channel   string    `json:"channel"`
@@ -503,7 +503,7 @@ type Contact struct {
 	Phone *string `json:"phone"`
 	// UserID is the customer's WhatsApp user ID from Meta, which To takes in place of a number. Nil when Meta sent none.
 	UserID *string `json:"user_id"`
-	// Username is the customer's WhatsApp username, nil when they have none.
+	// Username is the customer's username without the @, nil when they have none.
 	Username    *string `json:"username"`
 	InstagramID *string `json:"instagram_id"`
 	// Channel is the channel the customer last wrote on: "whatsapp", "instagram" or "simulator".
